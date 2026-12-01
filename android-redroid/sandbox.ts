@@ -8,9 +8,9 @@
 //
 // The SDK surface on display (all documented at
 // https://depot.dev/docs/api/sandbox-sdk-reference):
-//   Sandbox.create()      — boot a VM from the base image
-//   sandbox.runCommand()  — run a command; await .output() and .wait()
-//   sandbox.kill()        — tear it down immediately
+//   Sandbox.create({runtime: {kernel: 'android'}})  — boot a VM that can run Android
+//   sandbox.runCommand()                            — run a command; await .output() and .wait()
+//   sandbox.kill()                                  — tear it down immediately
 
 import {createClient, Sandbox} from '@depot/sandbox'
 
@@ -46,9 +46,13 @@ const sh = async (box: Sandbox, script: string): Promise<string> => {
   return out.trim()
 }
 
-step('Booting a sandbox')
+step('Booting a sandbox with the Android kernel settings')
 let t0 = Date.now()
-const box = await Sandbox.create(client, {resources: {vcpus: 8, memoryMb: 16384}, timeoutMinutes: 60})
+const box = await Sandbox.create(client, {
+  runtime: {kernel: 'android'},
+  resources: {vcpus: 8, memoryMb: 32768},
+  timeoutMinutes: 60,
+})
 ok(`${box.sandboxId} in ${yellow(secs(Date.now() - t0))}`)
 
 try {

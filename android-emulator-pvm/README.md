@@ -59,7 +59,8 @@ in our testing.
 
 The one difference from a workflow you'd write elsewhere is `depot-android-emulator` in place of
 `emulator`. It is a small wrapper on the runner image that starts the stock emulator with a guest
-kernel and firmware built for PVM, and it takes the same arguments as `emulator`.
+kernel and firmware built for PVM, and it takes the same arguments as `emulator`. Run on a job
+without `kernel: pvm`, it exits with a message that names the missing option.
 
 The remaining steps are the same adb check as the [redroid example](../android-redroid): install a
 pinned APK, launch it, assert that it is the foreground activity, and take a screenshot that must
@@ -71,6 +72,33 @@ straight off your working tree, no commit needed:
 ```bash
 depot ci run --workflow .depot/workflows/android-emulator-pvm.yml --follow
 ```
+
+### With `android-emulator-runner`
+
+[`reactivecircus/android-emulator-runner`](https://github.com/ReactiveCircus/android-emulator-runner)
+launches `emulator` itself, so it cannot call the wrapper. Ask the wrapper for the arguments it would
+add, and pass them through the action's `emulator-options`:
+
+```yaml
+      - name: Install the system image and get the PVM emulator arguments
+        id: pvm
+        run: |
+          IMAGE="system-images;android-36;google_apis;x86_64"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "$IMAGE" > /dev/null
+          echo "args=$(depot-android-emulator print-args "$IMAGE")" >> "$GITHUB_OUTPUT"
+
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-snapshot -no-boot-anim ${{ steps.pvm.outputs.args }}
+          script: adb shell getprop ro.build.fingerprint
+```
+
+We ran the action on the PVM kernel with a guest kernel, ramdisk and firmware passed through
+`emulator-options` this way, and it booted API 36 and ran its script. We have not yet run it with
+the arguments `print-args` produces, so treat this variant as likely to work rather than tested.
 
 ## Run it on a sandbox
 
@@ -120,17 +148,17 @@ In our testing, with 8 vCPUs and API 36:
 
 | Step                                                                  | Time              |
 | --------------------------------------------------------------------- | ----------------- |
-| Emulator launch to `sys.boot_completed`, AVD that has booted before   | 18–20 seconds     |
-| Emulator launch to `sys.boot_completed`, brand-new AVD (first boot)   | 31–37 seconds     |
+| Emulator launch to `sys.boot_completed`, AVD that has booted before   | 18–21 seconds     |
+| Emulator launch to `sys.boot_completed`, brand-new AVD (first boot)   | 27–37 seconds     |
 | Installing the same 12 MB APK                                         | 3–10 seconds      |
 | The whole example job                                                 | under two minutes |
 
-One first boot in our testing took 131 seconds instead of about 32, and we have not found why. That
-is the reason the example waits up to 300 seconds for boot.
+The example waits up to 300 seconds for boot, which leaves room for a slow first boot.
 
 ## How it compares to redroid
 
-redroid is faster to start and faster to run, because nothing is virtualized. Under PVM, straight
+redroid is faster to start and faster to run, because nothing is virtualized, and it needs a smaller
+change to the runner (`kernel: android` keeps the default kernel). Under PVM, straight
 computation inside the emulator runs at essentially full speed — within about 4% in our
 measurements on AMD hosts — but anything that enters the guest kernel pays for the software
 handling. A file `stat` or a small write takes about 2x as long, a minimal system call and a page
@@ -141,17 +169,19 @@ measurably slower on the PVM kernel. Intel hosts were not measured.
 
 ## Tested images
 
-| System image                                          | What we ran                                             |
-| ----------------------------------------------------- | ------------------------------------------------------- |
-| `system-images;android-36;google_apis;x86_64`          | This example: boot, install an APK, launch it           |
-| `system-images;android-36;google_apis_playstore;x86_64` | Boot; the Play Store opens to its sign-in screen        |
+| System image                                            | Result in our testing                     |
+| ------------------------------------------------------- | ----------------------------------------- |
+| `system-images;android-34;google_apis;x86_64`           | Boots                                     |
+| `system-images;android-35;google_apis;x86_64`           | Boots                                     |
+| `system-images;android-36;google_apis;x86_64`           | Boots; this example installs and runs an app on it |
+| `system-images;android-36;google_apis_playstore;x86_64` | Boots; the Play Store opens to its sign-in screen |
 
-Other API levels are untested.
+`depot-android-emulator` refuses a system image it has not been tested with, unless you set
+`DEPOT_ANDROID_EMULATOR_ALLOW_UNTESTED=1`. Only x86_64 images are supported.
 
 ## Known gaps
 
-- No telephony in our testing. The emulator's modem simulator does not start, so calls, SMS and
-  anything that needs a SIM state are unavailable.
+- Telephony (calls, SMS, SIM state) is untested.
 - Graphics are rendered in software (`-gpu swiftshader_indirect`). There is no hardware-accelerated
   GPU.
 - Emulator snapshots are untested. The example always cold boots (`-no-snapshot`).
@@ -167,13 +197,17 @@ device matches a Google one.
 |                            | [android-redroid](../android-redroid)                                                    | [android-emulator-pvm](../android-emulator-pvm)                                            |
 | -------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | What it is                 | Android running as a Docker container on the runner's own kernel                         | The stock Android emulator with Google's official system images                            |
-| Boot time (in our testing) | About 4 seconds once the image is pulled                                                 | 18–20 seconds for an existing AVD, about 32 seconds for a brand-new one                    |
+| Boot time (in our testing) | 13–18 seconds in a fresh VM, 3–4 seconds for later boots in the same VM                  | 27–37 seconds for a brand-new AVD, 18–21 seconds once it has booted before                 |
 | Google Play services       | No                                                                                       | Yes (with a `google_apis` or `google_apis_playstore` image)                                |
-| Kernel                     | The default kernel, nothing to opt into                                                  | The PVM kernel, opt-in per job or per sandbox                                              |
+| Opt-in                     | `kernel: android` — the default kernel with two settings changed                         | `kernel: pvm` — a different kernel that provides `/dev/kvm`                                |
+| Availability               | Limited; enabled per organization                                                        | Limited; enabled per organization                                                          |
 | Architectures              | x86-64 runner (the image also lists arm64 ABIs through translation — untested by us)     | x86-64 only                                                                                |
 | Best when                  | You want speed and don't need Google services                                            | You need Google's images or Play services, or your pipeline already drives `emulator`      |
 
 The two are not exclusive: both can run in the same workflow as separate jobs.
+
+These examples are Depot CI workflows and Sandbox SDK scripts. Depot's GitHub Actions runners do not
+have either kernel option.
 
 > This applies to `sandbox.ts` only; the CI workflow does not need the SDK. The Sandbox SDK is in
 > private beta. [Contact us](https://depot.dev/help) to request access for your organization.

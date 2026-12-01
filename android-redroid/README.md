@@ -2,9 +2,15 @@
 
 [redroid](https://github.com/remote-android/redroid-doc) runs Android as an ordinary Docker
 container. It shares the Linux kernel of the machine it runs on instead of booting a virtual device,
-so on Depot there is no emulator and no `/dev/kvm` involved: Android starts in seconds and apps run
-at the machine's native speed. This is the fast option. The trade is that there are no Google Play
+so there is no emulator and no `/dev/kvm` involved: Android is up in seconds and apps run at the
+machine's native speed. This is the fast option. The trade is that there are no Google Play
 services.
+
+> **Before you start.** Android needs two kernel settings that are off by default on Depot runners;
+> `kernel: android` turns them on for this job or sandbox, and nothing changes for jobs that don't
+> ask. The option is in limited availability, enabled per organization;
+> [contact us](https://depot.dev/help) to have it turned on. A request from an organization without
+> it is rejected with an error rather than started on a runner where Android cannot boot.
 
 What's here:
 
@@ -15,12 +21,15 @@ What's here:
 
 ## Run it in Depot CI
 
-Starting Android is one `docker run`, followed by a wait for boot:
+The opt-in is one key, `kernel: android`, in the object form of `runs-on`. After that, starting
+Android is one `docker run` followed by a wait for boot:
 
 ```yaml
 jobs:
   android:
-    runs-on: depot-ubuntu-24.04-8
+    runs-on:
+      size: 8x32
+      kernel: android
     env:
       ANDROID_SERIAL: 127.0.0.1:5555
     steps:
@@ -38,7 +47,7 @@ jobs:
           timeout 60 "$ANDROID_HOME/platform-tools/adb" wait-for-device
 ```
 
-From there it is plain adb. The rest of the workflow installs a pinned F-Droid client APK with
+`size: 8x32` is 8 vCPUs and 32 GB. From there it is plain adb. The rest of the workflow installs a pinned F-Droid client APK with
 `adb install -g`, launches it, waits for it to be the foreground activity, takes a screenshot and
 fails if the frame is blank. The screenshot is uploaded as an artifact.
 
@@ -63,6 +72,15 @@ Three notes on the `docker run` line:
 
 ## Run it on a sandbox
 
+On a sandbox the opt-in is `runtime: {kernel: 'android'}`:
+
+```ts
+const box = await Sandbox.create(client, {
+  runtime: {kernel: 'android'},
+  resources: {vcpus: 8, memoryMb: 32768},
+})
+```
+
 ```bash
 pnpm install
 DEPOT_TOKEN=... pnpm start
@@ -72,18 +90,17 @@ The script boots a sandbox, starts the same container, waits for boot, prints th
 and package count read over adb, and then waits. Ctrl-C kills the sandbox.
 
 ```
-▸ Booting a sandbox
-  ✓ pm8hsb353vcn57m in 4.4s
+▸ Booting a sandbox with the Android kernel settings
+  ✓ w6lld7hm1jm3fls in 2.8s
 
 ▸ Starting Android
-  ✓ container started in 7.8s, Android booted in 15.8s
+  ✓ container started in 8.2s, Android booted in 17.2s
 
 ▸ Talking to it over adb
   ✓ Android 13, 102 packages, ABIs x86_64,arm64-v8a,x86,armeabi-v7a,armeabi
 ```
 
-The first boot of a freshly pulled image is the slow one (about 16 seconds here); see the timings
-below.
+The first boot in a fresh VM is the slow one (17 seconds here); see the timings below.
 
 adb is published on the sandbox's loopback address only, because adb over TCP has no
 authentication. Drive it through `box.runCommand()`, as the script does.
@@ -97,16 +114,19 @@ authentication. Drive it through `box.runCommand()`, as the script does.
 
 ## How fast is it?
 
-In our testing, on an 8-vCPU runner:
+In our testing, on an 8-vCPU runner unless noted:
 
 | Step                                                                 | Time              |
 | -------------------------------------------------------------------- | ----------------- |
 | Pulling the 2 GB image                                               | about 16 seconds  |
-| Boot to `sys.boot_completed`, image already used once, fresh data    | 3.4–3.9 seconds   |
-| The same boot, reusing a `/data` volume                              | about 2.7 seconds |
-| The very first boot after the image lands on a machine               | 15–20 seconds     |
+| First boot to `sys.boot_completed` in a fresh VM (what a CI job sees) | 13–18 seconds     |
+| A later boot in the same VM, fresh data                              | 3.4–3.9 seconds   |
+| A later boot in the same VM, reusing a `/data` volume                | about 2.7 seconds |
 | Installing a 12 MB APK                                               | under a second    |
-| The whole example job, queue to finish                               | 41 seconds        |
+| The whole example job, queue to finish, image already on the machine | 41 seconds        |
+
+The first-boot figure is 13 seconds on 4 to 8 vCPUs in one set of runs and 15–18 seconds on 8 vCPUs
+in another; on 2 vCPUs it was 16 seconds.
 
 A CPU-bound benchmark ran in the same time inside Android as directly on the runner (2.02 s against
 2.01 s), because it is the same kernel running the same code.
@@ -123,8 +143,8 @@ A CPU-bound benchmark ran in the same time inside Android as directly on the run
 - The image is x86-64. It lists arm64 and armeabi ABIs, so ARM-only apps should run through
   translation, but we have not tested that.
 - This example pins Android 13. redroid publishes other versions; we have only tested this one.
-- It needs Android's binder driver in the runner's kernel. Depot's default kernel includes it; a
-  stock kernel elsewhere may not.
+- It needs `kernel: android`. On a runner or sandbox without it the container starts but Android
+  never finishes booting.
 
 ## Which one should I use?
 
@@ -134,13 +154,17 @@ device matches a Google one.
 |                            | [android-redroid](../android-redroid)                                                    | [android-emulator-pvm](../android-emulator-pvm)                                            |
 | -------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | What it is                 | Android running as a Docker container on the runner's own kernel                         | The stock Android emulator with Google's official system images                            |
-| Boot time (in our testing) | About 4 seconds once the image is pulled                                                 | 18–20 seconds for an existing AVD, about 32 seconds for a brand-new one                    |
+| Boot time (in our testing) | 13–18 seconds in a fresh VM, 3–4 seconds for later boots in the same VM                  | 27–37 seconds for a brand-new AVD, 18–21 seconds once it has booted before                 |
 | Google Play services       | No                                                                                       | Yes (with a `google_apis` or `google_apis_playstore` image)                                |
-| Kernel                     | The default kernel, nothing to opt into                                                  | The PVM kernel, opt-in per job or per sandbox                                              |
+| Opt-in                     | `kernel: android` — the default kernel with two settings changed                         | `kernel: pvm` — a different kernel that provides `/dev/kvm`                                |
+| Availability               | Limited; enabled per organization                                                        | Limited; enabled per organization                                                          |
 | Architectures              | x86-64 runner (the image also lists arm64 ABIs through translation — untested by us)     | x86-64 only                                                                                |
 | Best when                  | You want speed and don't need Google services                                            | You need Google's images or Play services, or your pipeline already drives `emulator`      |
 
 The two are not exclusive: both can run in the same workflow as separate jobs.
+
+These examples are Depot CI workflows and Sandbox SDK scripts. Depot's GitHub Actions runners do not
+have either kernel option.
 
 > This applies to `sandbox.ts` only; the CI workflow does not need the SDK. The Sandbox SDK is in
 > private beta. [Contact us](https://depot.dev/help) to request access for your organization.
