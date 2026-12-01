@@ -3,8 +3,7 @@
 [redroid](https://github.com/remote-android/redroid-doc) runs Android as an ordinary Docker
 container. It shares the Linux kernel of the machine it runs on instead of booting a virtual device,
 so there is no emulator and no `/dev/kvm` involved: Android is up in seconds and apps run at the
-machine's native speed. This is the fast option. The trade is that there are no Google Play
-services.
+machine's native speed. The trade is that there are no Google Play services.
 
 > **Before you start.** Android needs two kernel settings that are off by default on Depot runners;
 > `kernel: android` turns them on for this job or sandbox, and nothing changes for jobs that don't
@@ -96,7 +95,8 @@ DEPOT_TOKEN=... pnpm start
 ```
 
 The script boots a sandbox, starts the same container, waits for boot, prints the Android version
-and package count read over adb, and then waits. Ctrl-C kills the sandbox.
+and package count read over adb, and then waits. Ctrl-C kills the sandbox; left alone, it times out
+after 60 minutes.
 
 ```
 ▸ Booting a sandbox with the Android kernel settings
@@ -131,8 +131,10 @@ In our testing, on an 8-vCPU runner:
 | Pulling the 2 GB image                           | 14–16 seconds     |
 | `docker run` to `sys.boot_completed`             | about 3 seconds   |
 | Installing a 12 MB APK                           | under a second    |
+| The whole example job, from queued to finished   | 42–47 seconds     |
 
-The boot took 2.8 to 2.9 seconds in each of six runs, first boot or later.
+The boot took 2.8 to 2.9 seconds in each of six runs, first boot or later. The job time is from four
+runs, on Ubuntu 24.04 and 26.04 runner images.
 
 A CPU-bound benchmark ran in the same time inside Android as directly on the runner (2.02 s against
 2.01 s), because it is the same kernel running the same code.
@@ -174,8 +176,10 @@ device matches a Google one.
 
 The two are not exclusive: both can run in the same workflow as separate jobs.
 
-These examples are Depot CI workflows and Sandbox SDK scripts. Depot's GitHub Actions runners do not
-have either kernel option.
+## Where this runs
+
+This example is a Depot CI workflow and a Sandbox SDK script. Depot's GitHub Actions runners do not
+have the `kernel: android` option.
 
 > This applies to `sandbox.ts` only; the CI workflow does not need the SDK. The Sandbox SDK is in
 > private beta. [Contact us](https://depot.dev/help) to request access for your organization.
