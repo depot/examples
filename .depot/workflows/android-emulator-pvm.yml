@@ -10,6 +10,8 @@ jobs:
     runs-on:
       size: 8x32
       kernel: pvm
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
     steps:
       - name: Install the emulator and a system image
         run: |

@@ -10,6 +10,7 @@ jobs:
       size: 8x32
       kernel: android
     env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SERIAL: 127.0.0.1:5555
     steps:
       - name: Start Android

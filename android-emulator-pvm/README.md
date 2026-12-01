@@ -39,6 +39,8 @@ jobs:
     runs-on:
       size: 8x32
       kernel: pvm
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
     steps:
       - name: Install the emulator and a system image
         run: |
@@ -60,8 +62,9 @@ jobs:
 ```
 
 `size: 8x32` is 8 vCPUs and 32 GB. The Android SDK command-line tools are already on the runner
-image, so `sdkmanager` only downloads the emulator and the system image, which took 25–40 seconds
-in our testing.
+image at `/usr/local/lib/android/sdk`, but `ANDROID_HOME` is not set for job steps, so the job sets
+it. `sdkmanager` then only downloads the emulator and the system image, which took 25–40 seconds in
+our testing.
 
 The one difference from a workflow you'd write elsewhere is `depot-android-emulator` in place of
 `emulator`. It is a small wrapper on the runner image that starts the stock emulator with a guest
@@ -211,11 +214,11 @@ device matches a Google one.
 |                            | [android-redroid](../android-redroid)                                                    | [android-emulator-pvm](../android-emulator-pvm)                                            |
 | -------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | What it is                 | Android running as a Docker container on the runner's own kernel                         | The stock Android emulator with Google's official system images                            |
-| Boot time (in our testing) | 13–18 seconds in a fresh VM, 3–4 seconds for later boots in the same VM                  | 22–37 seconds for a brand-new AVD (sometimes about 130), about 20 once it has booted before |
+| Boot time (in our testing) | About 3 seconds, after a 14-second image pull                                            | 22–37 seconds for a brand-new AVD (sometimes about 130), about 20 once it has booted before |
 | Google Play services       | No                                                                                       | Yes (with a `google_apis` or `google_apis_playstore` image)                                |
 | Opt-in                     | `kernel: android` — the default kernel with two settings changed                         | `kernel: pvm` — a different kernel that provides `/dev/kvm`                                |
 | Availability               | Limited; enabled per organization                                                        | Limited; enabled per organization                                                          |
-| Architectures              | x86-64 runner (the image also lists arm64 ABIs through translation — untested by us)     | x86-64 only                                                                                |
+| Architectures              | x86-64 in this example; arm64 with a different image tag and your own adb                | x86-64 only                                                                                |
 | Best when                  | You want speed and don't need Google services                                            | You need Google's images or Play services, or your pipeline already drives `emulator`      |
 
 The two are not exclusive: both can run in the same workflow as separate jobs.

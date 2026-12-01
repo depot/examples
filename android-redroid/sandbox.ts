@@ -38,8 +38,10 @@ const ok = (s: string) => console.log(`  ${green('✓')} ${s}`)
 const secs = (ms: number) => `${(ms / 1000).toFixed(1)}s`
 
 // runCommand executes argv directly with no shell, so pipes and `$VARS` need bash.
+// The Android SDK is on the base image, but ANDROID_HOME is not set for commands.
+const env = {ANDROID_HOME: '/usr/local/lib/android/sdk'}
 const sh = async (box: Sandbox, script: string): Promise<string> => {
-  const cmd = await box.runCommand({cmd: '/bin/bash', args: ['-c', script]})
+  const cmd = await box.runCommand({cmd: '/bin/bash', args: ['-c', script], env})
   const out = await cmd.output('stdout')
   const {exitCode} = await cmd.wait()
   if (exitCode !== 0) throw new Error(`command exited ${exitCode}: ${script.split('\n')[0]}`)

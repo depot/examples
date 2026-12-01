@@ -37,6 +37,7 @@ jobs:
       size: 8x32
       kernel: android
     env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SERIAL: 127.0.0.1:5555
     steps:
       - name: Start Android
@@ -53,8 +54,9 @@ jobs:
           timeout 60 "$ANDROID_HOME/platform-tools/adb" wait-for-device
 ```
 
-`size: 8x32` is 8 vCPUs and 32 GB; leave `size` out and the job gets 2 vCPUs and 8 GB. From there it
-is plain adb. The rest of the workflow installs a pinned F-Droid client APK with
+`size: 8x32` is 8 vCPUs and 32 GB; leave `size` out and the job gets 2 vCPUs and 8 GB. The Android
+SDK, adb included, is already on the runner image at `/usr/local/lib/android/sdk`, but `ANDROID_HOME`
+is not set for job steps, so the job sets it. From there it is plain adb. The rest of the workflow installs a pinned F-Droid client APK with
 `adb install -g`, launches it, waits for it to be the foreground activity, takes a screenshot and
 fails if the frame is blank. The screenshot is uploaded as an artifact.
 
@@ -107,7 +109,8 @@ and package count read over adb, and then waits. Ctrl-C kills the sandbox.
   ✓ Android 13, 102 packages, ABIs x86_64,arm64-v8a,x86,armeabi-v7a,armeabi
 ```
 
-The first boot in a fresh VM is the slow one (17 seconds here); see the timings below.
+This run was on a test image, where the first boot is slow. With `kernel: android` we measured about
+3 seconds; see the timings below.
 
 adb is published on the sandbox's loopback address only, because adb over TCP has no
 authentication. Drive it through `box.runCommand()`, as the script does.
@@ -121,19 +124,15 @@ authentication. Drive it through `box.runCommand()`, as the script does.
 
 ## How fast is it?
 
-In our testing, on an 8-vCPU runner unless noted:
+In our testing, on an 8-vCPU runner:
 
-| Step                                                                 | Time              |
-| -------------------------------------------------------------------- | ----------------- |
-| Pulling the 2 GB image                                               | about 16 seconds  |
-| First boot to `sys.boot_completed` in a fresh VM (what a CI job sees) | 13–18 seconds     |
-| A later boot in the same VM, fresh data                              | 3.4–3.9 seconds   |
-| A later boot in the same VM, reusing a `/data` volume                | about 2.7 seconds |
-| Installing a 12 MB APK                                               | under a second    |
-| The whole example job, queue to finish, image already on the machine | 41 seconds        |
+| Step                                             | Time              |
+| ------------------------------------------------ | ----------------- |
+| Pulling the 2 GB image                           | 14–16 seconds     |
+| `docker run` to `sys.boot_completed`             | about 3 seconds   |
+| Installing a 12 MB APK                           | under a second    |
 
-The first-boot figure is 13 seconds on 4 to 8 vCPUs in one set of runs and 15–18 seconds on 8 vCPUs
-in another; on 2 vCPUs it was 16 seconds.
+The boot took 2.8 to 2.9 seconds in each of six runs, first boot or later.
 
 A CPU-bound benchmark ran in the same time inside Android as directly on the runner (2.02 s against
 2.01 s), because it is the same kernel running the same code.
@@ -147,8 +146,13 @@ A CPU-bound benchmark ran in the same time inside Android as directly on the run
   that VM is yours alone and is thrown away after the job, but inside it Android is not sandboxed
   from the rest of the job.
 - Rendering is in software. There is no GPU.
-- The image is x86-64. It lists arm64 and armeabi ABIs, so ARM-only apps should run through
-  translation, but we have not tested that.
+- This example is x86-64. The pinned image lists arm64 and armeabi ABIs, so ARM-only apps should
+  run through translation, but we have not tested that.
+- On an arm64 runner `kernel: android` works, with two differences. The pinned image exits
+  immediately there, so use the 64-bit-only build,
+  `redroid/redroid:13.0.0_64only-latest@sha256:5a42a569ee1d7c71796c0385e906cbaa4c3e0a162a56d9f26b29bdb1befac13b`,
+  which booted in about 4 seconds in our testing. And the arm64 runner image has no Android SDK, so
+  install adb yourself.
 - This example pins Android 13. redroid publishes other versions; we have only tested this one.
 - It needs `kernel: android`. On a runner or sandbox without it the container starts but Android
   never finishes booting.
@@ -161,11 +165,11 @@ device matches a Google one.
 |                            | [android-redroid](../android-redroid)                                                    | [android-emulator-pvm](../android-emulator-pvm)                                            |
 | -------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | What it is                 | Android running as a Docker container on the runner's own kernel                         | The stock Android emulator with Google's official system images                            |
-| Boot time (in our testing) | 13–18 seconds in a fresh VM, 3–4 seconds for later boots in the same VM                  | 22–37 seconds for a brand-new AVD (sometimes about 130), about 20 once it has booted before |
+| Boot time (in our testing) | About 3 seconds, after a 14-second image pull                                            | 22–37 seconds for a brand-new AVD (sometimes about 130), about 20 once it has booted before |
 | Google Play services       | No                                                                                       | Yes (with a `google_apis` or `google_apis_playstore` image)                                |
 | Opt-in                     | `kernel: android` — the default kernel with two settings changed                         | `kernel: pvm` — a different kernel that provides `/dev/kvm`                                |
 | Availability               | Limited; enabled per organization                                                        | Limited; enabled per organization                                                          |
-| Architectures              | x86-64 runner (the image also lists arm64 ABIs through translation — untested by us)     | x86-64 only                                                                                |
+| Architectures              | x86-64 in this example; arm64 with a different image tag and your own adb                | x86-64 only                                                                                |
 | Best when                  | You want speed and don't need Google services                                            | You need Google's images or Play services, or your pipeline already drives `emulator`      |
 
 The two are not exclusive: both can run in the same workflow as separate jobs.
