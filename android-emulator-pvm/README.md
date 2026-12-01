@@ -102,9 +102,10 @@ add, and pass them through the action's `emulator-options`:
           script: adb shell getprop ro.build.fingerprint
 ```
 
-We ran the action on the PVM kernel with a guest kernel, ramdisk and firmware passed through
-`emulator-options` this way, and it booted API 36 and ran its script. We have not yet run it with
-the arguments `print-args` produces, so treat this variant as likely to work rather than tested.
+We tested this in two halves. The action booted API 36 on the PVM kernel and ran its script with a
+guest kernel, ramdisk and firmware passed through `emulator-options` by hand; and the `print-args`
+output booted an emulator launched with the same command line the action builds. The two have not
+yet been run together, so treat this variant as likely to work rather than tested end to end.
 
 ## Run it on a sandbox
 
@@ -150,12 +151,12 @@ kernel over adb, and waits. Ctrl-C kills the sandbox.
 
 ## How fast is it?
 
-In our testing, with 8 vCPUs and API 36:
+In our testing, with 8 vCPUs, across API 34 to 36:
 
 | Step                                                                  | Time              |
 | --------------------------------------------------------------------- | ----------------- |
-| Emulator launch to `sys.boot_completed`, AVD that has booted before   | 18–21 seconds     |
-| Emulator launch to `sys.boot_completed`, brand-new AVD (first boot)   | 27–37 seconds     |
+| Emulator launch to `sys.boot_completed`, AVD that has booted before   | 17–21 seconds     |
+| Emulator launch to `sys.boot_completed`, brand-new AVD (first boot)   | 22–37 seconds     |
 | Installing the same 12 MB APK                                         | 3–10 seconds      |
 | The whole example job                                                 | under two minutes |
 
@@ -175,19 +176,23 @@ measurably slower on the PVM kernel. Intel hosts were not measured.
 
 ## Tested images
 
-| System image                                            | Result in our testing                     |
-| ------------------------------------------------------- | ----------------------------------------- |
-| `system-images;android-34;google_apis;x86_64`           | Boots                                     |
-| `system-images;android-35;google_apis;x86_64`           | Boots                                     |
+| System image                                            | Result in our testing                              |
+| ------------------------------------------------------- | -------------------------------------------------- |
+| `system-images;android-34;google_apis;x86_64`           | Boots                                              |
+| `system-images;android-35;google_apis;x86_64`           | Boots                                              |
+| `system-images;android-35;google_atd;x86_64`            | Boots                                              |
 | `system-images;android-36;google_apis;x86_64`           | Boots; this example installs and runs an app on it |
-| `system-images;android-36;google_apis_playstore;x86_64` | Boots; the Play Store opens to its sign-in screen |
+| `system-images;android-36;google_apis_playstore;x86_64` | Boots; the Play Store opens to its sign-in screen  |
+| API 37.0                                                | Boots, slowly: 152 seconds first boot, 39 after    |
+| API 30, 31 and 33                                       | Do not boot (the graphics service crashes)         |
 
-`depot-android-emulator` refuses a system image it has not been tested with, unless you set
-`DEPOT_ANDROID_EMULATOR_ALLOW_UNTESTED=1`. Only x86_64 images are supported.
+Only x86_64 images are supported. `depot-android-emulator` refuses the images in the last two rows,
+and any other image it has not been tested with, unless you set
+`DEPOT_ANDROID_EMULATOR_ALLOW_UNTESTED=1`.
 
 ## Known gaps
 
-- Telephony (calls, SMS, SIM state) is untested.
+- Telephony starts (the SIM reports ready with an operator), but calls and SMS are untested.
 - Graphics are rendered in software (`-gpu swiftshader_indirect`). There is no hardware-accelerated
   GPU.
 - Emulator snapshots are untested. The example always cold boots (`-no-snapshot`).
@@ -203,7 +208,7 @@ device matches a Google one.
 |                            | [android-redroid](../android-redroid)                                                    | [android-emulator-pvm](../android-emulator-pvm)                                            |
 | -------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | What it is                 | Android running as a Docker container on the runner's own kernel                         | The stock Android emulator with Google's official system images                            |
-| Boot time (in our testing) | 13–18 seconds in a fresh VM, 3–4 seconds for later boots in the same VM                  | 27–37 seconds for a brand-new AVD, 18–21 seconds once it has booted before                 |
+| Boot time (in our testing) | 13–18 seconds in a fresh VM, 3–4 seconds for later boots in the same VM                  | 22–37 seconds for a brand-new AVD, 17–21 seconds once it has booted before                 |
 | Google Play services       | No                                                                                       | Yes (with a `google_apis` or `google_apis_playstore` image)                                |
 | Opt-in                     | `kernel: android` — the default kernel with two settings changed                         | `kernel: pvm` — a different kernel that provides `/dev/kvm`                                |
 | Availability               | Limited; enabled per organization                                                        | Limited; enabled per organization                                                          |
