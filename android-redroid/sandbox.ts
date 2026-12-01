@@ -57,6 +57,13 @@ const box = await Sandbox.create(client, {
 })
 ok(`${box.sandboxId} in ${yellow(secs(Date.now() - t0))}`)
 
+// Ctrl-C at any point, including halfway through setup, kills the sandbox.
+const kill = async () => {
+  await box.kill().catch(() => {})
+  console.log(`\n  ${green('✓')} sandbox killed`)
+}
+process.once('SIGINT', () => void kill().then(() => process.exit(130)))
+
 try {
   step('Starting Android')
   t0 = Date.now()
@@ -85,20 +92,10 @@ try {
   console.log(dim(`\n  Press Ctrl-C to kill the sandbox.`))
   console.log(line)
 
-  // A signal listener alone doesn't keep Node alive, so hold a timer until Ctrl-C.
-  await new Promise<void>((resolve) => {
-    const hold = setInterval(() => {}, 60_000)
-    process.once('SIGINT', () => {
-      clearInterval(hold)
-      resolve()
-    })
-  })
+  // Nothing else keeps Node alive, so hold a timer until Ctrl-C.
+  await new Promise(() => setInterval(() => {}, 60_000))
 } catch (err) {
   console.error(`\n✗ ${err instanceof Error ? err.message : err}`)
-  process.exitCode = 1
-} finally {
-  await box.kill().catch(() => {})
-  console.log(`\n  ${green('✓')} sandbox killed`)
+  await kill()
+  process.exit(1)
 }
-
-process.exit()
