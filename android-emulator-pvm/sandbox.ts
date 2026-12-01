@@ -27,6 +27,7 @@ const client = createClient({token: need('DEPOT_TOKEN'), orgID: process.env.DEPO
 const SYSTEM_IMAGE = 'system-images;android-36;google_apis;x86_64'
 const SDK_BIN = '"$ANDROID_HOME/cmdline-tools/latest/bin"'
 const ADB = '"$ANDROID_HOME/platform-tools/adb"'
+const LOG = '/tmp/emulator.log'
 const EMULATOR_FLAGS = '-no-window -gpu swiftshader_indirect -no-audio -no-snapshot -no-boot-anim -no-metrics'
 
 const paint = (code: string) => (s: string | number) => `\x1b[${code}m${s}\x1b[0m`
@@ -67,6 +68,10 @@ const kill = async () => {
 process.once('SIGINT', () => void kill().then(() => process.exit(130)))
 
 try {
+  if (!(await sh(box, 'command -v depot-android-emulator || true'))) {
+    throw new Error('depot-android-emulator is not on this sandbox image; it needs a newer image')
+  }
+
   step('Installing the emulator and a system image')
   t0 = Date.now()
   await sh(box, `(yes || true) | ${SDK_BIN}/sdkmanager --licenses > /dev/null`)
@@ -74,20 +79,24 @@ try {
   await sh(box, `echo no | ${SDK_BIN}/avdmanager create avd -n test -k "${SYSTEM_IMAGE}" -d pixel_6`)
   ok(`done in ${yellow(secs(Date.now() - t0))}`)
 
-  // The emulator outlives this command, so it runs detached.
   step('Booting the emulator')
+  // The emulator outlives this command, so it runs detached and leaves a marker when it exits.
   t0 = Date.now()
   await box.runCommand({
     cmd: '/bin/bash',
-    args: ['-c', `depot-android-emulator -avd test ${EMULATOR_FLAGS} > /tmp/emulator.log 2>&1`],
+    args: ['-c', `depot-android-emulator -avd test ${EMULATOR_FLAGS} > ${LOG} 2>&1; touch ${LOG}.exited`],
     env,
     detached: true,
   })
-  await sh(box, `timeout 300 ${ADB} wait-for-device`)
-  await sh(
+  const boot = await sh(
     box,
-    `timeout 300 bash -c 'until [ "$(${ADB} shell getprop sys.boot_completed | tr -d "\\r")" = 1 ]; do sleep 1; done'`,
+    `until [ "$(${ADB} shell getprop sys.boot_completed 2> /dev/null | tr -d "\\r")" = 1 ]; do
+       if [ -e ${LOG}.exited ]; then echo "the emulator exited before Android booted:"; tail -n 20 ${LOG}; exit 0; fi
+       if [ "$SECONDS" -ge 300 ]; then echo "Android did not boot within 300 seconds"; exit 0; fi
+       sleep 1
+     done`,
   )
+  if (boot) throw new Error(boot)
   ok(`Android booted in ${yellow(secs(Date.now() - t0))}`)
 
   step('Talking to it over adb')
