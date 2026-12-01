@@ -9,8 +9,14 @@ services.
 > **Before you start.** Android needs two kernel settings that are off by default on Depot runners;
 > `kernel: android` turns them on for this job or sandbox, and nothing changes for jobs that don't
 > ask. The option is in limited availability, enabled per organization;
-> [contact us](https://depot.dev/help) to have it turned on. A request from an organization without
-> it is rejected with an error rather than started on a runner where Android cannot boot.
+> [contact us](https://depot.dev/help) to have it turned on. Without it the job fails as soon as it
+> starts, rather than running where Android cannot boot:
+>
+> ```
+> Dispatch failed: The Android kernel option (kernel: android) was requested, but it is in limited
+> availability and is not enabled for this organization. Contact https://depot.dev/help to request
+> access, or remove the kernel option to use the default kernel.
+> ```
 
 What's here:
 
@@ -47,7 +53,8 @@ jobs:
           timeout 60 "$ANDROID_HOME/platform-tools/adb" wait-for-device
 ```
 
-`size: 8x32` is 8 vCPUs and 32 GB. From there it is plain adb. The rest of the workflow installs a pinned F-Droid client APK with
+`size: 8x32` is 8 vCPUs and 32 GB; leave `size` out and the job gets 2 vCPUs and 8 GB. From there it
+is plain adb. The rest of the workflow installs a pinned F-Droid client APK with
 `adb install -g`, launches it, waits for it to be the foreground activity, takes a screenshot and
 fails if the frame is blank. The screenshot is uploaded as an artifact.
 

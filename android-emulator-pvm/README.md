@@ -13,8 +13,14 @@ included.
 > **Before you start.** The PVM kernel is opt-in: you ask for it per job or per sandbox, and nothing
 > changes for jobs that don't. It is x86-64 only — there is no PVM kernel for arm64. It is also in
 > limited availability, enabled per organization; [contact us](https://depot.dev/help) to have it
-> turned on. A request from an organization without it, or for arm64, is rejected with an error
-> rather than silently falling back to the default kernel.
+> turned on. A job from an organization without it, or on an arm64 image, fails as soon as it starts
+> rather than silently falling back to the default kernel:
+>
+> ```
+> Dispatch failed: The PVM kernel (kernel: pvm) was requested, but it is in limited availability and
+> is not enabled for this organization. Contact https://depot.dev/help to request access, or remove
+> the kernel option to use the default kernel.
+> ```
 
 What's here:
 
