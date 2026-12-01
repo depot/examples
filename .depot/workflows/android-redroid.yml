@@ -1,0 +1,44 @@
+# Runs Android as a container (redroid) on a Depot CI runner, then installs an
+# app and checks it over adb. See ../../android-redroid/README.md.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  android:
+    runs-on: depot-ubuntu-24.04-8
+    env:
+      ANDROID_SERIAL: 127.0.0.1:5555
+    steps:
+      - name: Start Android
+        run: |
+          docker run -d --name redroid --privileged -p 127.0.0.1:5555:5555 \
+            redroid/redroid:13.0.0-latest@sha256:41e5f0c1ff27a4a474c474e5595168cedf6c40fc5dd102c5617f48c80f511e9e \
+            androidboot.redroid_gpu_mode=guest
+
+      - name: Wait for boot
+        run: |
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          timeout 120 bash -c 'until [ "$(docker exec redroid getprop sys.boot_completed 2>/dev/null)" = 1 ]; do sleep 1; done'
+          "$ANDROID_HOME/platform-tools/adb" connect "$ANDROID_SERIAL"
+          "$ANDROID_HOME/platform-tools/adb" wait-for-device
+
+      - name: Install and launch an app
+        run: |
+          curl -fsSL -o app.apk https://f-droid.org/repo/org.fdroid.fdroid_2000053.apk
+          echo "dac55a0d17b1edf7e7286b48cfbd70c7c52fbb32a00af062c68830a437c47959  app.apk" | sha256sum -c -
+          adb install -g app.apk
+          adb shell am start -W -n org.fdroid.fdroid/org.fdroid.IconActivity
+
+      - name: Check the app is on screen
+        run: |
+          timeout 30 bash -c 'until adb shell dumpsys activity activities | grep -q "topResumedActivity=.* org.fdroid.fdroid/"; do sleep 1; done'
+          adb exec-out screencap -p > screen.png
+          # A blank frame has one colour; a drawn screen has hundreds.
+          test "$(identify -format %k screen.png)" -gt 16
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-redroid-screenshot
+          path: screen.png

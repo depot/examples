@@ -1,0 +1,114 @@
+// The stock Android emulator on a Depot sandbox.
+//
+// Boots a sandbox on the PVM kernel (which provides /dev/kvm), installs the
+// emulator and Google's API 36 system image with sdkmanager, boots an AVD
+// headless, runs a few adb commands, and keeps the sandbox up until you press
+// Ctrl-C.
+//
+//   DEPOT_TOKEN=... pnpm start
+//
+// The SDK surface on display (all documented at
+// https://depot.dev/docs/api/sandbox-sdk-reference):
+//   Sandbox.create({runtime: {kernel: 'pvm'}})  — boot a VM on the PVM kernel
+//   sandbox.runCommand()                        — run a command; await .output() and .wait()
+//   {detached: true}                            — a long-lived process (the emulator)
+//   sandbox.kill()                              — tear it down immediately
+
+import {createClient, Sandbox} from '@depot/sandbox'
+
+const need = (name: string): string => {
+  const v = process.env[name]
+  if (!v) throw new Error(`Missing required env var ${name}`)
+  return v
+}
+
+const client = createClient({token: need('DEPOT_TOKEN'), orgID: process.env.DEPOT_ORG_ID})
+
+const SYSTEM_IMAGE = 'system-images;android-36;google_apis;x86_64'
+const SDK_BIN = '"$ANDROID_HOME/cmdline-tools/latest/bin"'
+const ADB = '"$ANDROID_HOME/platform-tools/adb"'
+const EMULATOR_FLAGS = '-no-window -gpu swiftshader_indirect -no-audio -no-snapshot -no-boot-anim -no-metrics'
+
+const paint = (code: string) => (s: string | number) => `\x1b[${code}m${s}\x1b[0m`
+const bold = paint('1')
+const dim = paint('2')
+const green = paint('32')
+const yellow = paint('33')
+const cyan = paint('36')
+const step = (s: string) => console.log(`\n${cyan('▸')} ${bold(s)}`)
+const ok = (s: string) => console.log(`  ${green('✓')} ${s}`)
+const secs = (ms: number) => `${(ms / 1000).toFixed(1)}s`
+
+// runCommand executes argv directly with no shell, so pipes and `$VARS` need bash.
+const sh = async (box: Sandbox, script: string): Promise<string> => {
+  const cmd = await box.runCommand({cmd: '/bin/bash', args: ['-c', script]})
+  const out = await cmd.output('stdout')
+  const {exitCode} = await cmd.wait()
+  if (exitCode !== 0) throw new Error(`command exited ${exitCode}: ${script.split('\n')[0]}`)
+  return out.trim()
+}
+
+step('Booting a sandbox on the PVM kernel')
+let t0 = Date.now()
+const box = await Sandbox.create(client, {
+  runtime: {kernel: 'pvm'},
+  resources: {vcpus: 8, memoryMb: 32768},
+  timeoutMinutes: 60,
+})
+ok(`${box.sandboxId} in ${yellow(secs(Date.now() - t0))}`)
+
+try {
+  step('Installing the emulator and a system image')
+  t0 = Date.now()
+  await sh(box, `(yes || true) | ${SDK_BIN}/sdkmanager --licenses > /dev/null`)
+  await sh(box, `${SDK_BIN}/sdkmanager "platform-tools" "emulator" "${SYSTEM_IMAGE}" > /dev/null`)
+  await sh(box, `echo no | ${SDK_BIN}/avdmanager create avd -n test -k "${SYSTEM_IMAGE}" -d pixel_6`)
+  ok(`done in ${yellow(secs(Date.now() - t0))}`)
+
+  // The emulator outlives this command, so it runs detached.
+  step('Booting the emulator')
+  t0 = Date.now()
+  await box.runCommand({
+    cmd: '/bin/bash',
+    args: ['-c', `depot-android-emulator -avd test ${EMULATOR_FLAGS} > /tmp/emulator.log 2>&1`],
+    detached: true,
+  })
+  await sh(box, `${ADB} wait-for-device`)
+  await sh(
+    box,
+    `timeout 300 bash -c 'until [ "$(${ADB} shell getprop sys.boot_completed | tr -d "\\r")" = 1 ]; do sleep 1; done'`,
+  )
+  ok(`Android booted in ${yellow(secs(Date.now() - t0))}`)
+
+  step('Talking to it over adb')
+  const release = await sh(box, `${ADB} shell getprop ro.build.version.release`)
+  const fingerprint = await sh(box, `${ADB} shell getprop ro.build.fingerprint`)
+  const kernel = await sh(box, `${ADB} shell uname -r`)
+  const gms = await sh(box, `${ADB} shell pm path com.google.android.gms | head -n 1`)
+  ok(`Android ${release} — ${fingerprint}`)
+  ok(`guest kernel ${kernel}, Google Play services ${gms ? 'present' : 'missing'}`)
+
+  const line = cyan('─'.repeat(64))
+  console.log(`\n${line}`)
+  console.log(`  ${bold('The emulator is running')} in sandbox ${green(box.sandboxId)}`)
+  console.log(`\n  ${bold('From the SDK')}  box.runCommand() with: ${ADB} shell ...`)
+  console.log(dim(`\n  Press Ctrl-C to kill the sandbox.`))
+  console.log(line)
+
+  // A signal listener alone doesn't keep Node alive, so hold a timer until Ctrl-C.
+  await new Promise<void>((resolve) => {
+    const hold = setInterval(() => {}, 60_000)
+    process.once('SIGINT', () => {
+      clearInterval(hold)
+      resolve()
+    })
+  })
+} catch (err) {
+  console.error(`\n✗ ${err instanceof Error ? err.message : err}`)
+  process.exitCode = 1
+} finally {
+  await box.kill().catch(() => {})
+  console.log(`\n  ${green('✓')} sandbox killed`)
+}
+
+process.exit()

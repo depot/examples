@@ -1,0 +1,147 @@
+# Android as a container (redroid)
+
+[redroid](https://github.com/remote-android/redroid-doc) runs Android as an ordinary Docker
+container. It shares the Linux kernel of the machine it runs on instead of booting a virtual device,
+so on Depot there is no emulator and no `/dev/kvm` involved: Android starts in seconds and apps run
+at the machine's native speed. This is the fast option. The trade is that there are no Google Play
+services.
+
+What's here:
+
+- [`../.depot/workflows/android-redroid.yml`](../.depot/workflows/android-redroid.yml) — a Depot CI
+  job that starts Android, installs an app, launches it and checks it is on screen, all over adb.
+- [`sandbox.ts`](sandbox.ts) — a Sandbox SDK script that does the same boot on a sandbox and leaves
+  it running for you to use.
+
+## Run it in Depot CI
+
+Starting Android is one `docker run`, followed by a wait for boot:
+
+```yaml
+jobs:
+  android:
+    runs-on: depot-ubuntu-24.04-8
+    env:
+      ANDROID_SERIAL: 127.0.0.1:5555
+    steps:
+      - name: Start Android
+        run: |
+          docker run -d --name redroid --privileged -p 127.0.0.1:5555:5555 \
+            redroid/redroid:13.0.0-latest@sha256:41e5f0c1ff27a4a474c474e5595168cedf6c40fc5dd102c5617f48c80f511e9e \
+            androidboot.redroid_gpu_mode=guest
+
+      - name: Wait for boot
+        run: |
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          timeout 120 bash -c 'until [ "$(docker exec redroid getprop sys.boot_completed 2>/dev/null)" = 1 ]; do sleep 1; done'
+          "$ANDROID_HOME/platform-tools/adb" connect "$ANDROID_SERIAL"
+          "$ANDROID_HOME/platform-tools/adb" wait-for-device
+```
+
+From there it is plain adb. The rest of the workflow installs a pinned F-Droid client APK with
+`adb install -g`, launches it, waits for it to be the foreground activity, takes a screenshot and
+fails if the frame is blank. The screenshot is uploaded as an artifact.
+
+To test your own app, replace those steps with your own `adb install` and `adb shell am instrument`,
+or point Gradle's `connectedAndroidTest` at the device — `ANDROID_SERIAL` is already set. We have
+not run either of those ourselves in this example; the workflow stops at the adb check described
+above.
+
+Depot CI workflows live in `.depot/workflows/`, not `.github/workflows/`. You can run this one
+straight off your working tree, no commit needed:
+
+```bash
+depot ci run --workflow .depot/workflows/android-redroid.yml --follow
+```
+
+Three notes on the `docker run` line:
+
+- `--privileged` is required. Android's init needs to mount filesystems and create device nodes.
+- The image is pinned by tag and by digest, so bump both together.
+- `androidboot.redroid_gpu_mode=guest` selects software rendering, which is the only mode available
+  here.
+
+## Run it on a sandbox
+
+```bash
+pnpm install
+DEPOT_TOKEN=... pnpm start
+```
+
+The script boots a sandbox, starts the same container, waits for boot, prints the Android version
+and package count read over adb, and then waits. Ctrl-C kills the sandbox.
+
+```
+▸ Booting a sandbox
+  ✓ 4ck3dxktzfl1bvm in 3.8s
+
+▸ Starting Android
+  ✓ container started in 7.0s, Android booted in 15.8s
+
+▸ Talking to it over adb
+  ✓ Android 13, 102 packages, ABIs x86_64,arm64-v8a,x86,armeabi-v7a,armeabi
+```
+
+The first boot of a freshly pulled image is the slow one (about 15 seconds here); see the timings
+below.
+
+If your organization has Tailscale connected to Depot, the sandbox joins your tailnet and the script
+prints an `adb connect <name>:5555` line. That should let you attach adb, Android Studio or scrcpy
+from your own machine, but we have not tested that path end to end.
+
+### Environment variables
+
+| Variable        | Required | Description                                                        |
+| --------------- | -------- | ------------------------------------------------------------------ |
+| `DEPOT_TOKEN`   | yes      | Your Depot API token.                                              |
+| `DEPOT_ORG_ID`  | no       | Organization id, for app/service tokens or multi-org user tokens.  |
+
+## How fast is it?
+
+In our testing, on an 8-vCPU runner:
+
+| Step                                                                 | Time              |
+| -------------------------------------------------------------------- | ----------------- |
+| Pulling the 2 GB image                                               | about 16 seconds  |
+| Boot to `sys.boot_completed`, image already used once, fresh data    | 3.4–3.9 seconds   |
+| The same boot, reusing a `/data` volume                              | about 2.7 seconds |
+| The very first boot after the image lands on a machine               | 15–20 seconds     |
+| Installing a 12 MB APK                                               | under a second    |
+| The whole example job, queue to finish                               | 41 seconds        |
+
+A CPU-bound benchmark ran in the same time inside Android as directly on the runner (2.02 s against
+2.01 s), because it is the same kernel running the same code.
+
+## Limits
+
+- No Google Play services and no Play Store. The image is built from the Android Open Source
+  Project, so apps that need Google sign-in, Maps, Firebase Cloud Messaging or Play Integrity will
+  not work. Use the [emulator example](../android-emulator-pvm) for those.
+- It is a privileged container sharing the VM's kernel, not an isolated virtual device. On Depot
+  that VM is yours alone and is thrown away after the job, but inside it Android is not sandboxed
+  from the rest of the job.
+- Rendering is in software. There is no GPU.
+- The image is x86-64. It lists arm64 and armeabi ABIs, so ARM-only apps should run through
+  translation, but we have not tested that.
+- This example pins Android 13. redroid publishes other versions; we have only tested this one.
+- It needs Android's binder driver in the runner's kernel. Depot's default kernel includes it; a
+  stock kernel elsewhere may not.
+
+## Which one should I use?
+
+There are two ways to run Android on Depot, and they trade startup speed against how closely the
+device matches a Google one.
+
+|                            | [android-redroid](../android-redroid)                                                    | [android-emulator-pvm](../android-emulator-pvm)                                            |
+| -------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| What it is                 | Android running as a Docker container on the runner's own kernel                         | The stock Android emulator with Google's official system images                            |
+| Boot time (in our testing) | About 4 seconds once the image is pulled                                                 | 18–20 seconds for an existing AVD, about 32 seconds for a brand-new one                    |
+| Google Play services       | No                                                                                       | Yes (with a `google_apis` or `google_apis_playstore` image)                                |
+| Kernel                     | The default kernel, nothing to opt into                                                  | The PVM kernel, opt-in per job or per sandbox                                              |
+| Architectures              | x86-64 runner (the image also lists arm64 ABIs through translation — untested by us)     | x86-64 only                                                                                |
+| Best when                  | You want speed and don't need Google services                                            | You need Google's images or Play services, or your pipeline already drives `emulator`      |
+
+The two are not exclusive: both can run in the same workflow as separate jobs.
+
+> This applies to `sandbox.ts` only; the CI workflow does not need the SDK. The Sandbox SDK is in
+> private beta. [Contact us](https://depot.dev/help) to request access for your organization.

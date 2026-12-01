@@ -1,0 +1,101 @@
+// Android in a container on a Depot sandbox.
+//
+// Boots a sandbox, starts redroid (Android running as a Docker container on the
+// sandbox's own kernel), waits for Android to finish booting, runs a few adb
+// commands, and keeps the sandbox up until you press Ctrl-C.
+//
+//   DEPOT_TOKEN=... pnpm start
+//
+// The SDK surface on display (all documented at
+// https://depot.dev/docs/api/sandbox-sdk-reference):
+//   Sandbox.create()      — boot a VM from the base image
+//   sandbox.runCommand()  — run a command; await .output() and .wait()
+//   sandbox.tailnet       — the sandbox's address on your tailnet, if you have one
+//   sandbox.kill()        — tear it down immediately
+
+import {createClient, Sandbox} from '@depot/sandbox'
+
+const need = (name: string): string => {
+  const v = process.env[name]
+  if (!v) throw new Error(`Missing required env var ${name}`)
+  return v
+}
+
+const client = createClient({token: need('DEPOT_TOKEN'), orgID: process.env.DEPOT_ORG_ID})
+
+const IMAGE =
+  'redroid/redroid:13.0.0-latest@sha256:41e5f0c1ff27a4a474c474e5595168cedf6c40fc5dd102c5617f48c80f511e9e'
+const DEVICE = '127.0.0.1:5555'
+const ADB = '"$ANDROID_HOME/platform-tools/adb"'
+
+const paint = (code: string) => (s: string | number) => `\x1b[${code}m${s}\x1b[0m`
+const bold = paint('1')
+const dim = paint('2')
+const green = paint('32')
+const yellow = paint('33')
+const cyan = paint('36')
+const step = (s: string) => console.log(`\n${cyan('▸')} ${bold(s)}`)
+const ok = (s: string) => console.log(`  ${green('✓')} ${s}`)
+const secs = (ms: number) => `${(ms / 1000).toFixed(1)}s`
+
+// runCommand executes argv directly with no shell, so pipes and `$VARS` need bash.
+const sh = async (box: Sandbox, script: string): Promise<string> => {
+  const cmd = await box.runCommand({cmd: '/bin/bash', args: ['-c', script]})
+  const out = await cmd.output('stdout')
+  const {exitCode} = await cmd.wait()
+  if (exitCode !== 0) throw new Error(`command exited ${exitCode}: ${script.split('\n')[0]}`)
+  return out.trim()
+}
+
+step('Booting a sandbox')
+let t0 = Date.now()
+const box = await Sandbox.create(client, {resources: {vcpus: 8, memoryMb: 16384}, timeoutMinutes: 60})
+ok(`${box.sandboxId} in ${yellow(secs(Date.now() - t0))}`)
+
+try {
+  step('Starting Android')
+  t0 = Date.now()
+  await sh(box, `docker run -d --name redroid --privileged -p 5555:5555 ${IMAGE} androidboot.redroid_gpu_mode=guest`)
+  const startMs = Date.now() - t0
+  t0 = Date.now()
+  await sh(
+    box,
+    `timeout 120 bash -c 'until [ "$(docker exec redroid getprop sys.boot_completed 2>/dev/null)" = 1 ]; do sleep 0.2; done'`,
+  )
+  ok(`container started in ${yellow(secs(startMs))}, Android booted in ${yellow(secs(Date.now() - t0))}`)
+
+  step('Talking to it over adb')
+  await sh(box, `${ADB} connect ${DEVICE} && ${ADB} -s ${DEVICE} wait-for-device`)
+  const release = await sh(box, `${ADB} -s ${DEVICE} shell getprop ro.build.version.release`)
+  const abis = await sh(box, `${ADB} -s ${DEVICE} shell getprop ro.product.cpu.abilist`)
+  const packages = await sh(box, `${ADB} -s ${DEVICE} shell pm list packages | wc -l`)
+  ok(`Android ${release}, ${packages} packages, ABIs ${abis}`)
+
+  const line = cyan('─'.repeat(64))
+  console.log(`\n${line}`)
+  console.log(`  ${bold('Android is running')} in sandbox ${green(box.sandboxId)}`)
+  console.log(`\n  ${bold('From the SDK')}       box.runCommand() with: ${ADB} -s ${DEVICE} shell ...`)
+  const tailnet = await box.tailnet.status().catch(() => undefined)
+  if (tailnet?.backendState === 'Running' && tailnet.dnsName) {
+    console.log(`  ${bold('From your tailnet')}  adb connect ${tailnet.dnsName}:5555`)
+  }
+  console.log(dim(`\n  Press Ctrl-C to kill the sandbox.`))
+  console.log(line)
+
+  // A signal listener alone doesn't keep Node alive, so hold a timer until Ctrl-C.
+  await new Promise<void>((resolve) => {
+    const hold = setInterval(() => {}, 60_000)
+    process.once('SIGINT', () => {
+      clearInterval(hold)
+      resolve()
+    })
+  })
+} catch (err) {
+  console.error(`\n✗ ${err instanceof Error ? err.message : err}`)
+  process.exitCode = 1
+} finally {
+  await box.kill().catch(() => {})
+  console.log(`\n  ${green('✓')} sandbox killed`)
+}
+
+process.exit()
