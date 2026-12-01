@@ -49,13 +49,13 @@ jobs:
         run: |
           nohup depot-android-emulator -avd test -no-window -gpu swiftshader_indirect \
             -no-audio -no-snapshot -no-boot-anim -no-metrics > emulator.log 2>&1 &
-          adb wait-for-device
+          timeout 120 adb wait-for-device
           timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 1; done'
 ```
 
 `size: 8x32` is 8 vCPUs and 32 GB. The Android SDK command-line tools are already on the runner
-image, so `sdkmanager` only downloads the emulator and the system image, which took about 25–30
-seconds in our testing.
+image, so `sdkmanager` only downloads the emulator and the system image, which took 25–40 seconds
+in our testing.
 
 The one difference from a workflow you'd write elsewhere is `depot-android-emulator` in place of
 `emulator`. It is a small wrapper on the runner image that starts the stock emulator with a guest
@@ -94,13 +94,13 @@ kernel over adb, and waits. Ctrl-C kills the sandbox.
 
 ```
 ▸ Booting a sandbox on the PVM kernel
-  ✓ qc4vm7ncjvpbl1c in 3.3s
+  ✓ k9wr5b591khxzlt in 4.3s
 
 ▸ Installing the emulator and a system image
-  ✓ done in 30.5s
+  ✓ done in 40.2s
 
 ▸ Booting the emulator
-  ✓ Android booted in 34.9s
+  ✓ Android booted in 37.4s
 
 ▸ Talking to it over adb
   ✓ Android 16 — google/sdk_gphone64_x86_64/emu64xa:16/BE2A.250530.026.F3/13894323:userdebug/dev-keys
@@ -121,7 +121,7 @@ In our testing, with 8 vCPUs and API 36:
 | Step                                                                  | Time              |
 | --------------------------------------------------------------------- | ----------------- |
 | Emulator launch to `sys.boot_completed`, AVD that has booted before   | 18–20 seconds     |
-| Emulator launch to `sys.boot_completed`, brand-new AVD (first boot)   | 31–35 seconds     |
+| Emulator launch to `sys.boot_completed`, brand-new AVD (first boot)   | 31–37 seconds     |
 | Installing the same 12 MB APK                                         | 3–10 seconds      |
 | The whole example job                                                 | under two minutes |
 

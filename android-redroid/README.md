@@ -35,7 +35,7 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           timeout 120 bash -c 'until [ "$(docker exec redroid getprop sys.boot_completed 2>/dev/null)" = 1 ]; do sleep 1; done'
           "$ANDROID_HOME/platform-tools/adb" connect "$ANDROID_SERIAL"
-          "$ANDROID_HOME/platform-tools/adb" wait-for-device
+          timeout 60 "$ANDROID_HOME/platform-tools/adb" wait-for-device
 ```
 
 From there it is plain adb. The rest of the workflow installs a pinned F-Droid client APK with
@@ -73,21 +73,20 @@ and package count read over adb, and then waits. Ctrl-C kills the sandbox.
 
 ```
 ▸ Booting a sandbox
-  ✓ 4ck3dxktzfl1bvm in 3.8s
+  ✓ pm8hsb353vcn57m in 4.4s
 
 ▸ Starting Android
-  ✓ container started in 7.0s, Android booted in 15.8s
+  ✓ container started in 7.8s, Android booted in 15.8s
 
 ▸ Talking to it over adb
   ✓ Android 13, 102 packages, ABIs x86_64,arm64-v8a,x86,armeabi-v7a,armeabi
 ```
 
-The first boot of a freshly pulled image is the slow one (about 15 seconds here); see the timings
+The first boot of a freshly pulled image is the slow one (about 16 seconds here); see the timings
 below.
 
-If your organization has Tailscale connected to Depot, the sandbox joins your tailnet and the script
-prints an `adb connect <name>:5555` line. That should let you attach adb, Android Studio or scrcpy
-from your own machine, but we have not tested that path end to end.
+adb is published on the sandbox's loopback address only, because adb over TCP has no
+authentication. Drive it through `box.runCommand()`, as the script does.
 
 ### Environment variables
 

@@ -10,7 +10,6 @@
 // https://depot.dev/docs/api/sandbox-sdk-reference):
 //   Sandbox.create()      — boot a VM from the base image
 //   sandbox.runCommand()  — run a command; await .output() and .wait()
-//   sandbox.tailnet       — the sandbox's address on your tailnet, if you have one
 //   sandbox.kill()        — tear it down immediately
 
 import {createClient, Sandbox} from '@depot/sandbox'
@@ -55,7 +54,9 @@ ok(`${box.sandboxId} in ${yellow(secs(Date.now() - t0))}`)
 try {
   step('Starting Android')
   t0 = Date.now()
-  await sh(box, `docker run -d --name redroid --privileged -p 5555:5555 ${IMAGE} androidboot.redroid_gpu_mode=guest`)
+  // adb is published on the sandbox's loopback only: it has no authentication.
+  const publish = `-p ${DEVICE}:5555`
+  await sh(box, `docker run -d --name redroid --privileged ${publish} ${IMAGE} androidboot.redroid_gpu_mode=guest`)
   const startMs = Date.now() - t0
   t0 = Date.now()
   await sh(
@@ -65,7 +66,7 @@ try {
   ok(`container started in ${yellow(secs(startMs))}, Android booted in ${yellow(secs(Date.now() - t0))}`)
 
   step('Talking to it over adb')
-  await sh(box, `${ADB} connect ${DEVICE} && ${ADB} -s ${DEVICE} wait-for-device`)
+  await sh(box, `${ADB} connect ${DEVICE} && timeout 60 ${ADB} -s ${DEVICE} wait-for-device`)
   const release = await sh(box, `${ADB} -s ${DEVICE} shell getprop ro.build.version.release`)
   const abis = await sh(box, `${ADB} -s ${DEVICE} shell getprop ro.product.cpu.abilist`)
   const packages = await sh(box, `${ADB} -s ${DEVICE} shell pm list packages | wc -l`)
@@ -74,11 +75,7 @@ try {
   const line = cyan('─'.repeat(64))
   console.log(`\n${line}`)
   console.log(`  ${bold('Android is running')} in sandbox ${green(box.sandboxId)}`)
-  console.log(`\n  ${bold('From the SDK')}       box.runCommand() with: ${ADB} -s ${DEVICE} shell ...`)
-  const tailnet = await box.tailnet.status().catch(() => undefined)
-  if (tailnet?.backendState === 'Running' && tailnet.dnsName) {
-    console.log(`  ${bold('From your tailnet')}  adb connect ${tailnet.dnsName}:5555`)
-  }
+  console.log(`\n  ${bold('From the SDK')}  box.runCommand() with: ${ADB} -s ${DEVICE} shell ...`)
   console.log(dim(`\n  Press Ctrl-C to kill the sandbox.`))
   console.log(line)
 
