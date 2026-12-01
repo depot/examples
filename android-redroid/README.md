@@ -95,7 +95,8 @@ DEPOT_TOKEN=... pnpm start
 ```
 
 The script boots a sandbox, starts the same container, waits for boot, prints the Android version
-and package count read over adb, and then waits. Ctrl-C kills the sandbox.
+and package count read over adb, and then waits. Ctrl-C kills the sandbox; left alone, it times out
+after 60 minutes.
 
 ```
 ▸ Booting a sandbox with the Android kernel settings
