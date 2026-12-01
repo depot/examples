@@ -21,6 +21,9 @@ included.
 > is not enabled for this organization. Contact https://depot.dev/help to request access, or remove
 > the kernel option to use the default kernel.
 > ```
+>
+> The job also needs a runner image that includes `depot-android-emulator`, the helper described
+> below. The example checks for it first and stops with a clear message if it is missing.
 
 What's here:
 

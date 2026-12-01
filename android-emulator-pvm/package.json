@@ -8,7 +8,7 @@
     "start": "tsx sandbox.ts"
   },
   "dependencies": {
-    "@depot/sandbox": "^0.1.0-beta.7"
+    "@depot/sandbox": "^0.1.0-beta.8"
   },
   "devDependencies": {
     "@types/node": "^25.9.3",

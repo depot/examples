@@ -65,6 +65,10 @@ const kill = async () => {
 process.once('SIGINT', () => void kill().then(() => process.exit(130)))
 
 try {
+  // An API that does not know the option ignores it and boots the default kernel.
+  if (box.runtime?.kernel !== 'android') {
+    throw new Error("runtime.kernel: 'android' was not applied; this sandbox booted on the default kernel")
+  }
   step('Starting Android')
   t0 = Date.now()
   // adb is published on the sandbox's loopback only: it has no authentication.

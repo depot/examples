@@ -68,6 +68,10 @@ const kill = async () => {
 process.once('SIGINT', () => void kill().then(() => process.exit(130)))
 
 try {
+  // An API that does not know the option ignores it and boots the default kernel.
+  if (box.runtime?.kernel !== 'pvm') {
+    throw new Error("runtime.kernel: 'pvm' was not applied; this sandbox booted on the default kernel")
+  }
   if (!(await sh(box, 'command -v depot-android-emulator || true'))) {
     throw new Error('depot-android-emulator is not on this sandbox image; it needs a newer image')
   }
