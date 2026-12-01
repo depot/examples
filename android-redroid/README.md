@@ -161,7 +161,7 @@ device matches a Google one.
 |                            | [android-redroid](../android-redroid)                                                    | [android-emulator-pvm](../android-emulator-pvm)                                            |
 | -------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | What it is                 | Android running as a Docker container on the runner's own kernel                         | The stock Android emulator with Google's official system images                            |
-| Boot time (in our testing) | 13–18 seconds in a fresh VM, 3–4 seconds for later boots in the same VM                  | 22–37 seconds for a brand-new AVD, about 20 seconds once it has booted before              |
+| Boot time (in our testing) | 13–18 seconds in a fresh VM, 3–4 seconds for later boots in the same VM                  | 22–37 seconds for a brand-new AVD (sometimes about 130), about 20 once it has booted before |
 | Google Play services       | No                                                                                       | Yes (with a `google_apis` or `google_apis_playstore` image)                                |
 | Opt-in                     | `kernel: android` — the default kernel with two settings changed                         | `kernel: pvm` — a different kernel that provides `/dev/kvm`                                |
 | Availability               | Limited; enabled per organization                                                        | Limited; enabled per organization                                                          |

@@ -26,7 +26,7 @@ jobs:
         run: |
           nohup depot-android-emulator -avd test -no-window -gpu swiftshader_indirect \
             -no-audio -no-snapshot -no-boot-anim -no-metrics > emulator.log 2>&1 &
-          timeout 120 adb wait-for-device
+          timeout 300 adb wait-for-device
           timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 1; done'
 
       - name: Install and launch an app

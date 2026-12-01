@@ -55,7 +55,7 @@ jobs:
         run: |
           nohup depot-android-emulator -avd test -no-window -gpu swiftshader_indirect \
             -no-audio -no-snapshot -no-boot-anim -no-metrics > emulator.log 2>&1 &
-          timeout 120 adb wait-for-device
+          timeout 300 adb wait-for-device
           timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 1; done'
 ```
 
@@ -160,7 +160,10 @@ In our testing, with 8 vCPUs, across API 34 to 36:
 | Installing the same 12 MB APK                                         | 3–10 seconds      |
 | The whole example job                                                 | under two minutes |
 
-The example waits up to 300 seconds for boot, which leaves room for a slow first boot.
+The first boot of an API 36 image is not consistent: it took about 34 seconds in most runs and about
+130 seconds in others, with both the `google_apis` and the Play Store image, and we do not know why.
+We saw both, so plan for both. The example waits up to 300 seconds for the device and another 300
+for boot to finish.
 
 ## How it compares to redroid
 
@@ -208,7 +211,7 @@ device matches a Google one.
 |                            | [android-redroid](../android-redroid)                                                    | [android-emulator-pvm](../android-emulator-pvm)                                            |
 | -------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | What it is                 | Android running as a Docker container on the runner's own kernel                         | The stock Android emulator with Google's official system images                            |
-| Boot time (in our testing) | 13–18 seconds in a fresh VM, 3–4 seconds for later boots in the same VM                  | 22–37 seconds for a brand-new AVD, about 20 seconds once it has booted before              |
+| Boot time (in our testing) | 13–18 seconds in a fresh VM, 3–4 seconds for later boots in the same VM                  | 22–37 seconds for a brand-new AVD (sometimes about 130), about 20 once it has booted before |
 | Google Play services       | No                                                                                       | Yes (with a `google_apis` or `google_apis_playstore` image)                                |
 | Opt-in                     | `kernel: android` — the default kernel with two settings changed                         | `kernel: pvm` — a different kernel that provides `/dev/kvm`                                |
 | Availability               | Limited; enabled per organization                                                        | Limited; enabled per organization                                                          |

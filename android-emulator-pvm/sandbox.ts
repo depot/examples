@@ -73,7 +73,7 @@ try {
     args: ['-c', `depot-android-emulator -avd test ${EMULATOR_FLAGS} > /tmp/emulator.log 2>&1`],
     detached: true,
   })
-  await sh(box, `timeout 120 ${ADB} wait-for-device`)
+  await sh(box, `timeout 300 ${ADB} wait-for-device`)
   await sh(
     box,
     `timeout 300 bash -c 'until [ "$(${ADB} shell getprop sys.boot_completed | tr -d "\\r")" = 1 ]; do sleep 1; done'`,
