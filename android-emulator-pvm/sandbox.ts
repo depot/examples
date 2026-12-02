@@ -56,6 +56,13 @@ const sh = async (box: Sandbox, script: string): Promise<string> => {
 step('Booting a sandbox on the PVM kernel')
 let t0 = Date.now()
 const created = t0
+// Ctrl-C while the sandbox is still being created: wait for it, then kill it.
+let interrupted = false
+const interruptedEarly = () => {
+  interrupted = true
+  console.log('\n  Interrupted; the sandbox will be killed as soon as it has been created.')
+}
+process.on('SIGINT', interruptedEarly)
 const box = await Sandbox.create(client, {
   runtime: {kernel: 'pvm'},
   resources: {vcpus: 8, memoryMb: 32768},
@@ -73,6 +80,11 @@ const kill = () =>
     (err) => console.error(`\n✗ could not kill sandbox ${box.sandboxId}: ${err instanceof Error ? err.message : err}`),
   )
 process.once('SIGINT', () => void kill().then(() => process.exit(130)))
+process.off('SIGINT', interruptedEarly)
+if (interrupted) {
+  await kill()
+  process.exit(130)
+}
 
 try {
   // An API that does not know the option ignores it and boots the default kernel.
