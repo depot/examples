@@ -5,6 +5,7 @@
 // keeps it up until you press Ctrl-C.
 //
 //   DEPOT_TOKEN=... pnpm start
+//   DEPOT_TOKEN=... ARCHITECTURE=arm64 pnpm start
 //
 // The SDK surface on display (all documented at
 // https://depot.dev/docs/api/sandbox-sdk-reference):
@@ -25,6 +26,8 @@ const need = (name: string): string => {
 const client = createClient({token: need('DEPOT_TOKEN'), orgID: process.env.DEPOT_ORG_ID})
 
 const KERNEL_PACKAGE = process.env.KERNEL_PACKAGE || 'linux-image-virtual'
+const ARCHITECTURE = process.env.ARCHITECTURE || 'amd64'
+if (ARCHITECTURE !== 'amd64' && ARCHITECTURE !== 'arm64') throw new Error('ARCHITECTURE must be amd64 or arm64')
 const TIMEOUT_MINUTES = 60
 const JUMP_TIMEOUT_MS = 120_000
 
@@ -64,6 +67,7 @@ step('Booting a sandbox')
 let t0 = Date.now()
 const created = t0
 const box = await Sandbox.create(client, {
+  architecture: ARCHITECTURE,
   resources: {vcpus: 4, memoryMb: 8192},
   timeoutMinutes: TIMEOUT_MINUTES,
 }).catch((err) => {

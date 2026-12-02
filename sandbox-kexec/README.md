@@ -9,8 +9,8 @@ That is useful when your code has to run on a particular kernel: testing against
 servers run, trying a newer release, or loading kernel modules, which Depot's own kernel does not
 support.
 
-> **Before you start.** This works on x86-64 sandboxes created through the Sandbox SDK. It needs no
-> special option: every such sandbox can do it. The Sandbox SDK is in private beta;
+> **Before you start.** This works on x86-64 and arm64 sandboxes created through the Sandbox SDK. It
+> needs no special option: every such sandbox can do it. The Sandbox SDK is in private beta;
 > [contact us](https://depot.dev/help) to request access for your organization.
 
 What's here:
@@ -53,6 +53,12 @@ standard 6.8 kernel. Set `KERNEL_PACKAGE` to pick another one:
 DEPOT_TOKEN=... KERNEL_PACKAGE=linux-image-virtual-hwe-24.04 pnpm start   # Linux 7.0
 ```
 
+The sandbox is x86-64 unless you ask for arm64:
+
+```bash
+DEPOT_TOKEN=... ARCHITECTURE=arm64 pnpm start
+```
+
 ### Environment variables
 
 | Variable         | Required | Description                                                       |
@@ -60,6 +66,7 @@ DEPOT_TOKEN=... KERNEL_PACKAGE=linux-image-virtual-hwe-24.04 pnpm start   # Linu
 | `DEPOT_TOKEN`    | yes      | Your Depot API token.                                             |
 | `DEPOT_ORG_ID`   | no       | Organization id, for app/service tokens or multi-org user tokens. |
 | `KERNEL_PACKAGE` | no       | Ubuntu kernel package to boot. Default `linux-image-virtual`.     |
+| `ARCHITECTURE`   | no       | `amd64` (default) or `arm64`.                                     |
 
 ## How it works
 
@@ -81,7 +88,7 @@ always readable at `/proc/1/exe`. The script puts that copy in a new initramfs.
 The init needs four drivers that Depot's kernel has built in and Ubuntu's kernels ship as loadable
 modules: `qemu_fw_cfg`, which is where the init reads its configuration, and `vsock` with its two
 virtio transport modules, which is how commands reach the sandbox. So the initramfs starts with a
-five-line wrapper that loads those four modules and then hands over to the init:
+five-line wrapper that loads those modules and then hands over to the init:
 
 ```sh
 #!/bin/busybox sh
@@ -90,6 +97,11 @@ for module in $(/bin/busybox cat /modules/order); do
 done
 exec /sandbox-init "$@"
 ```
+
+On arm64 the wrapper loads a fifth module, `rtc-pl031`, the clock device. An arm64 kernel reads the
+date from it at boot, and Ubuntu ships that driver as a module too. Without it the new kernel
+starts in 1970, the sandbox stops accepting commands, and it is ended about 25 seconds after the
+jump. x86-64 gets the date another way and does not need it.
 
 **The jump** is one command:
 
@@ -138,21 +150,22 @@ In our testing, on a sandbox with 4 vCPUs:
 | Installing the kernel package and getting it ready             | 9.5–12.8 seconds |
 | From `kexec -e` to the first command answered on the new kernel | 0.9–1.0 seconds  |
 
-Those are ten runs of this example: eight with the default package and two with
-`linux-image-virtual-hwe-24.04`. The second number includes the round trips from the script to the
+Those are ten runs of this example on x86-64: eight with the default package and two with
+`linux-image-virtual-hwe-24.04`. On arm64, six runs with the default package took 15.7–20.5 seconds
+to get the kernel ready and 0.8–0.9 seconds from `kexec -e` to the first command. The second number includes the round trips from the script to the
 sandbox. Measured from inside, the new kernel had been up for about 0.3 seconds when the first
 command ran.
 
 ## Limits
 
-- x86-64 only. On an arm64 sandbox the same steps ended the sandbox about 25 seconds after the jump
-  in our one test.
+- On arm64, only the default package works. With `linux-image-virtual-hwe-24.04` the load step
+  failed in our one test: `kexec` reported `Cannot determine the file type` for the 7.0 kernel image.
 - Sandbox SDK only. A Depot CI job is not kept alive across a kexec: a job that ran these steps
   failed at the jump.
 - The kernel has to be able to run the sandbox's init. That means virtio PCI, block, network and
-  console drivers, plus the four drivers named above, either built in or loaded by the wrapper. We
-  have run two kernels: Ubuntu 24.04's `linux-image-virtual` (6.8.0-151) and
-  `linux-image-virtual-hwe-24.04` (7.0.0-44).
+  console drivers, plus the drivers named above, either built in or loaded by the wrapper. We
+  have run two kernels: Ubuntu 24.04's `linux-image-virtual` (6.8.0-151) on both architectures and
+  `linux-image-virtual-hwe-24.04` (7.0.0-44) on x86-64.
 - We have not got a kernel we built ourselves to work. Linux 6.12.120 and 6.18.66 from kernel.org,
   built from `defconfig` and `kvm_guest.config` with the four drivers built in, never answered
   after the jump, and we do not yet know why.
