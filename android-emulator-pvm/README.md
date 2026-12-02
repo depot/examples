@@ -22,9 +22,8 @@ included.
 > the kernel option to use the default kernel.
 > ```
 >
-> The job also needs `depot-android-emulator`, the helper described below, which is on the default
-> runner image. The example checks for it first and stops with a clear message if it is missing, as
-> it will be on an older image.
+> The job also needs a runner image that sets up the emulator for the PVM kernel, as the default
+> runner image does. The example checks for that and stops with a clear message on an older image.
 
 What's here:
 
@@ -59,7 +58,7 @@ jobs:
 
       - name: Boot the emulator
         run: |
-          nohup depot-android-emulator -avd test -no-window -gpu swiftshader_indirect \
+          nohup emulator -avd test -no-window -gpu swiftshader_indirect \
             -no-audio -no-snapshot -no-boot-anim -no-metrics > emulator.log 2>&1 &
           until [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d "\r")" = 1 ]; do sleep 1; done
 ```
@@ -69,13 +68,16 @@ image at `/usr/local/lib/android/sdk`, but `ANDROID_HOME` is not set for job ste
 it. `sdkmanager` then only downloads the emulator and the system image, which took 25–40 seconds in
 our testing.
 
-The one difference from a workflow you'd write elsewhere is `depot-android-emulator` in place of
-`emulator`. It is a small wrapper on the runner image that starts the stock emulator with a guest
-kernel and firmware built for PVM, and it takes the same arguments as `emulator`. The workflow file
-adds two checks left out above: the job fails at once with a clear message if the runner image does
-not have the wrapper, and it prints `emulator.log` and stops if the emulator exits before Android
-has booted. Run on a job
-without `kernel: pvm`, it exits with a message that names the missing option.
+These are the commands you'd write anywhere else. On the PVM kernel the runner image starts the
+stock emulator with a guest kernel and firmware built for PVM: when `sdkmanager` installs the
+emulator, the image puts a small wrapper in front of it that adds those options and passes every
+other argument through. Options you pass yourself (`-kernel`, `-ramdisk`, `-qemu -bios`) win, and
+`DEPOT_ANDROID_EMULATOR_DISABLE=1` turns the wrapper off. On a job without `kernel: pvm` nothing is
+changed and `emulator` is the SDK's own.
+
+The workflow file adds two checks left out above: the job fails at once with a clear message if the
+runner image does not set the emulator up this way, and it prints `emulator.log` and stops if the
+emulator exits before Android has booted.
 
 The remaining steps are the same adb check as the [redroid example](../android-redroid): install a
 pinned APK, launch it, assert that it is the foreground activity, and take a screenshot that must
@@ -91,30 +93,32 @@ depot ci run --workflow .depot/workflows/android-emulator-pvm.yml --follow
 ### With `android-emulator-runner`
 
 [`reactivecircus/android-emulator-runner`](https://github.com/ReactiveCircus/android-emulator-runner)
-launches `emulator` itself, so it cannot call the wrapper. Ask the wrapper for the arguments it would
-add, and pass them through the action's `emulator-options`:
+works unchanged, because it installs the emulator with the runner's `sdkmanager` and then runs
+`emulator` itself:
 
 ```yaml
-      - name: Install the system image and get the PVM emulator arguments
-        id: pvm
-        run: |
-          IMAGE="system-images;android-36;google_apis;x86_64"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "$IMAGE" > /dev/null
-          echo "args=$(depot-android-emulator print-args "$IMAGE")" >> "$GITHUB_OUTPUT"
-
+jobs:
+  android:
+    runs-on:
+      size: 8x32
+      kernel: pvm
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+    steps:
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 36
+          api-level: 35
           target: google_apis
           arch: x86_64
-          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-snapshot -no-boot-anim ${{ steps.pvm.outputs.args }}
           script: adb shell getprop ro.build.fingerprint
 ```
 
-We tested this in two halves. The action booted API 36 on the PVM kernel and ran its script with a
-guest kernel, ramdisk and firmware passed through `emulator-options` by hand; and the `print-args`
-output booted an emulator launched with the same command line the action builds. The two have not
-yet been run together, so treat this variant as likely to work rather than tested end to end.
+Two things differ from the action's own README. Set `ANDROID_HOME`, as above. And leave out its
+"Enable KVM group perms" step: `/dev/kvm` is already open to every user on these runners, and the
+step's `udevadm` commands fail because no udev daemon is running.
+
+In our testing the action booted API 35 this way in 37 to 39 seconds on Ubuntu 22.04, 24.04 and
+26.04 runner images.
 
 ## Run it on a sandbox
 
@@ -196,10 +200,10 @@ measurably slower on the PVM kernel. Intel hosts were not measured.
 | `system-images;android-35;google_atd;x86_64`            | Boots                                              |
 | `system-images;android-36;google_apis;x86_64`           | Boots; this example installs and runs an app on it |
 | `system-images;android-36;google_apis_playstore;x86_64` | Boots; the Play Store opens to its sign-in screen  |
-| API 37.0                                                | Not supported: system services abort; the helper refuses it by default |
+| API 37.0                                                | Not supported: system services abort; refused by default |
 | API 30, 31 and 33                                       | Do not boot (the graphics service crashes)         |
 
-Only x86_64 images are supported. `depot-android-emulator` refuses the images in the last two rows,
+Only x86_64 images are supported. On the PVM kernel, `emulator` refuses the images in the last two rows,
 and any other image it has not been tested with, unless you set
 `DEPOT_ANDROID_EMULATOR_ALLOW_UNTESTED=1`.
 
