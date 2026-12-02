@@ -131,10 +131,10 @@ In our testing, on an 8-vCPU runner:
 | Pulling the 2 GB image                           | 14–16 seconds     |
 | `docker run` to `sys.boot_completed`             | about 3 seconds   |
 | Installing a 12 MB APK                           | under a second    |
-| The whole example job, from queued to finished   | 42–47 seconds     |
+| The whole example job, from queued to finished   | 31–38 seconds     |
 
-The boot took 2.8 to 2.9 seconds in each of six runs, first boot or later. The job time is from four
-runs, on Ubuntu 24.04 and 26.04 runner images.
+The boot took 2.8 to 2.9 seconds in each of six runs, first boot or later. The job time is from
+three runs.
 
 A CPU-bound benchmark ran in the same time inside Android as directly on the runner (2.02 s against
 2.01 s), because it is the same kernel running the same code.
@@ -150,11 +150,11 @@ A CPU-bound benchmark ran in the same time inside Android as directly on the run
 - Rendering is in software. There is no GPU.
 - This example is x86-64. The pinned image lists arm64 and armeabi ABIs, so ARM-only apps should
   run through translation, but we have not tested that.
-- On an arm64 runner `kernel: android` works, with two differences. The pinned image exits
-  immediately there, so use the 64-bit-only build,
+- On arm64, `kernel: android` works in a sandbox created through the SDK (`architecture: 'arm64'`),
+  with two differences. The pinned image exits immediately there, so use the 64-bit-only build,
   `redroid/redroid:13.0.0_64only-latest@sha256:5a42a569ee1d7c71796c0385e906cbaa4c3e0a162a56d9f26b29bdb1befac13b`,
-  which booted in about 4 seconds in our testing. And the arm64 runner image has no Android SDK, so
-  install adb yourself.
+  which booted in about 4 seconds in our testing. And the arm64 image has no Android SDK, so install
+  adb yourself. A Depot CI job with `kernel` runs on x86-64 today.
 - This example pins Android 13. redroid publishes other versions; we have only tested this one.
 - It needs `kernel: android`. On a runner or sandbox without it the container starts but Android
   never finishes booting.
