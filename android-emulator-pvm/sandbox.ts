@@ -16,6 +16,8 @@
 
 import {createClient, Sandbox} from '@depot/sandbox'
 
+const TIMEOUT_MINUTES = 60
+
 const need = (name: string): string => {
   const v = process.env[name]
   if (!v) throw new Error(`Missing required env var ${name}`)
@@ -53,18 +55,23 @@ const sh = async (box: Sandbox, script: string): Promise<string> => {
 
 step('Booting a sandbox on the PVM kernel')
 let t0 = Date.now()
+const created = t0
 const box = await Sandbox.create(client, {
   runtime: {kernel: 'pvm'},
   resources: {vcpus: 8, memoryMb: 32768},
-  timeoutMinutes: 60,
+  timeoutMinutes: TIMEOUT_MINUTES,
+}).catch((err) => {
+  console.error(`\n✗ ${err instanceof Error ? err.message : err}`)
+  process.exit(1)
 })
 ok(`${box.sandboxId} in ${yellow(secs(Date.now() - t0))}`)
 
 // Ctrl-C at any point, including halfway through setup, kills the sandbox.
-const kill = async () => {
-  await box.kill().catch(() => {})
-  console.log(`\n  ${green('✓')} sandbox killed`)
-}
+const kill = () =>
+  box.kill().then(
+    () => console.log(`\n  ${green('✓')} sandbox killed`),
+    (err) => console.error(`\n✗ could not kill sandbox ${box.sandboxId}: ${err instanceof Error ? err.message : err}`),
+  )
 process.once('SIGINT', () => void kill().then(() => process.exit(130)))
 
 try {
@@ -115,11 +122,13 @@ try {
   console.log(`\n${line}`)
   console.log(`  ${bold('The emulator is running')} in sandbox ${green(box.sandboxId)}`)
   console.log(`\n  ${bold('From the SDK')}  box.runCommand() with: ${ADB} shell ...`)
-  console.log(dim(`\n  Press Ctrl-C to kill the sandbox.`))
+  console.log(dim(`\n  Press Ctrl-C to kill the sandbox. It times out after ${TIMEOUT_MINUTES} minutes.`))
   console.log(line)
 
-  // Nothing else keeps Node alive, so hold a timer until Ctrl-C.
-  await new Promise(() => setInterval(() => {}, 60_000))
+  // Nothing else keeps Node alive, so hold a timer until Ctrl-C or the sandbox's own timeout.
+  await new Promise((resolve) => setTimeout(resolve, TIMEOUT_MINUTES * 60_000 - (Date.now() - created)))
+  console.log(dim(`\n  The sandbox reached its ${TIMEOUT_MINUTES}-minute timeout.`))
+  process.exit(0)
 } catch (err) {
   console.error(`\n✗ ${err instanceof Error ? err.message : err}`)
   await kill()

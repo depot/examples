@@ -133,7 +133,7 @@ DEPOT_TOKEN=... pnpm start
 
 The script installs the emulator and a system image, creates the AVD, and boots the emulator
 headless as a detached command. It then reads the Android version, build fingerprint and guest
-kernel over adb, and waits. Ctrl-C kills the sandbox.
+kernel over adb, and waits. Ctrl-C kills the sandbox; left alone, it times out after 60 minutes.
 
 ```
 ▸ Booting a sandbox on the PVM kernel
