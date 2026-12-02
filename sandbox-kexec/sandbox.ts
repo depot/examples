@@ -5,7 +5,6 @@
 // keeps it up until you press Ctrl-C.
 //
 //   DEPOT_TOKEN=... pnpm start
-//   DEPOT_TOKEN=... ARCHITECTURE=arm64 pnpm start
 //
 // The SDK surface on display (all documented at
 // https://depot.dev/docs/api/sandbox-sdk-reference):

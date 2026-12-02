@@ -14,7 +14,7 @@ modinfo -k "$version" qemu_fw_cfg > /dev/null 2>&1 ||
   apt-get install -y -qq --no-install-recommends "linux-modules-extra-$version" > /dev/null
 
 # The sandbox's own init has to be PID 1 on the new kernel as well. It needs
-# drivers that Ubuntu builds as modules, so a wrapper loads them first.
+# four drivers that Ubuntu builds as modules, so a wrapper loads them first.
 modules="qemu_fw_cfg vsock vmw_vsock_virtio_transport_common vmw_vsock_virtio_transport"
 # On arm64 the clock comes from this driver. Without it the new kernel starts in 1970.
 [ "$(uname -m)" = aarch64 ] && modules="$modules rtc-pl031"
