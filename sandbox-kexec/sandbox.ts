@@ -70,7 +70,7 @@ const box = await Sandbox.create(client, {
   console.error(`\n✗ ${err instanceof Error ? err.message : err}`)
   process.exit(1)
 })
-ok(`${box.sandboxId} in ${yellow(secs(Date.now() - t0))}, running Linux ${await sh(box, 'uname -r')}`)
+ok(`${box.sandboxId} in ${yellow(secs(Date.now() - t0))}`)
 
 // Ctrl-C at any point, including halfway through setup, kills the sandbox.
 const kill = () =>
@@ -81,6 +81,8 @@ const kill = () =>
 process.once('SIGINT', () => void kill().then(() => process.exit(130)))
 
 try {
+  ok(`it booted Linux ${await sh(box, 'uname -r')}`)
+
   step(`Staging ${KERNEL_PACKAGE}`)
   t0 = Date.now()
   await box.fs().writeFile('/tmp/load-kernel.sh', readFileSync(new URL('./load-kernel.sh', import.meta.url)))

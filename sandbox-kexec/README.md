@@ -29,7 +29,8 @@ DEPOT_TOKEN=... pnpm start
 
 ```
 ▸ Booting a sandbox
-  ✓ t4q16cppczrhp6t in 1.8s, running Linux 6.12.115+
+  ✓ t4q16cppczrhp6t in 1.8s
+  ✓ it booted Linux 6.12.115+
 
 ▸ Staging linux-image-virtual
   ✓ Linux 6.8.0-151-generic loaded in 9.5s
