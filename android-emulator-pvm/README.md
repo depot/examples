@@ -22,8 +22,9 @@ included.
 > the kernel option to use the default kernel.
 > ```
 >
-> The job also needs a runner image that includes `depot-android-emulator`, the helper described
-> below. The example checks for it first and stops with a clear message if it is missing.
+> The job also needs `depot-android-emulator`, the helper described below, which is on the default
+> runner image. The example checks for it first and stops with a clear message if it is missing, as
+> it will be on an older image.
 
 What's here:
 
