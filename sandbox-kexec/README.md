@@ -138,7 +138,7 @@ In our testing, on a sandbox with 4 vCPUs:
 | Installing the kernel package and getting it ready             | 9.5–12.8 seconds |
 | From `kexec -e` to the first command answered on the new kernel | 0.9–1.0 seconds  |
 
-Those are five runs of this example: four with the default package and one with
+Those are ten runs of this example: eight with the default package and two with
 `linux-image-virtual-hwe-24.04`. The second number includes the round trips from the script to the
 sandbox. Measured from inside, the new kernel had been up for about 0.3 seconds when the first
 command ran.
