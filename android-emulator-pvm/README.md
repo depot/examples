@@ -168,11 +168,11 @@ In our testing, with 8 vCPUs and 32 GB, across API 34 to 36:
 | Emulator launch to `sys.boot_completed`, AVD that has booted before   | 19–22 seconds     |
 | Emulator launch to `sys.boot_completed`, brand-new AVD (first boot)   | 32–42 seconds     |
 | Installing the same 12 MB APK                                         | 3–10 seconds      |
-| The whole example job                                                 | about two minutes |
+| The whole example job                                                 | about 90 seconds  |
 
-First boots took 32 to 42 seconds and the whole job 106 to 135 seconds, across six runs on API 34
-to 36. Later boots of the same AVD took 19 to 22 seconds, across nine boots on API 36. The example
-waits up to 300 seconds for Android to boot.
+First boots took 32 to 42 seconds, across nine runs on API 34 to 36. Later boots of the same AVD took
+19 to 22 seconds, across nine boots on API 36. The whole example job took 85 or 86 seconds in each of
+three runs. The example waits up to 300 seconds for Android to boot.
 
 ## How it compares to redroid
 
