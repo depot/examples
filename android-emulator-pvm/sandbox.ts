@@ -29,6 +29,7 @@ const client = createClient({token: need('DEPOT_TOKEN'), orgID: process.env.DEPO
 const SYSTEM_IMAGE = 'system-images;android-36;google_apis;x86_64'
 const SDK_BIN = '"$ANDROID_HOME/cmdline-tools/latest/bin"'
 const ADB = '"$ANDROID_HOME/platform-tools/adb"'
+const EMULATOR = '"$ANDROID_HOME/emulator/emulator"'
 const LOG = '/tmp/emulator.log'
 const EMULATOR_FLAGS = '-no-window -gpu swiftshader_indirect -no-audio -no-snapshot -no-boot-anim -no-metrics'
 
@@ -91,14 +92,14 @@ try {
   if (box.runtime?.kernel !== 'pvm') {
     throw new Error("runtime.kernel: 'pvm' was not applied; this sandbox booted on the default kernel")
   }
-  if (!(await sh(box, 'command -v depot-android-emulator || true'))) {
-    throw new Error('depot-android-emulator is not on this sandbox image; it needs a newer image')
-  }
-
   step('Installing the emulator and a system image')
   t0 = Date.now()
   await sh(box, `(yes || true) | ${SDK_BIN}/sdkmanager --licenses > /dev/null`)
   await sh(box, `${SDK_BIN}/sdkmanager "platform-tools" "emulator" "${SYSTEM_IMAGE}" > /dev/null`)
+  // An image that prepares the emulator for the PVM kernel leaves a link here.
+  if (!(await sh(box, `[ -L ${EMULATOR} ] && echo yes || true`))) {
+    throw new Error('this sandbox image does not set up the emulator for the PVM kernel; it needs a newer image')
+  }
   await sh(box, `echo no | ${SDK_BIN}/avdmanager create avd -n test -k "${SYSTEM_IMAGE}" -d pixel_6`)
   ok(`done in ${yellow(secs(Date.now() - t0))}`)
 
@@ -107,7 +108,7 @@ try {
   t0 = Date.now()
   await box.runCommand({
     cmd: '/bin/bash',
-    args: ['-c', `depot-android-emulator -avd test ${EMULATOR_FLAGS} > ${LOG} 2>&1; touch ${LOG}.exited`],
+    args: ['-c', `${EMULATOR} -avd test ${EMULATOR_FLAGS} > ${LOG} 2>&1; touch ${LOG}.exited`],
     env,
     detached: true,
   })
