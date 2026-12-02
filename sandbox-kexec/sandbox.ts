@@ -111,6 +111,8 @@ try {
   if (running !== version) throw new Error(`expected Linux ${version}, but the sandbox is running ${running}`)
   ok(`Linux ${running}, up for ${await sh(box, 'cut -d" " -f1 /proc/uptime')}s`)
   ok(`the disk: ~/before-kexec.txt says "${await sh(box, 'cat ~/before-kexec.txt')}"`)
+  // The Docker daemon is started again at boot; give it a moment before using it.
+  await sh(box, `timeout 60 bash -c 'until docker info > /dev/null 2>&1; do sleep 0.2; done'`)
   const hello = await sh(box, 'docker run --rm hello-world | grep -c "Hello from Docker!"')
   if (hello !== '1') throw new Error('docker run hello-world did not print its greeting')
   ok('Docker and the network: docker run hello-world pulled and ran')
