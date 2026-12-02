@@ -147,7 +147,7 @@ kernel over adb, and waits. Ctrl-C kills the sandbox.
 
 ▸ Talking to it over adb
   ✓ Android 16 — google/sdk_gphone64_x86_64/emu64xa:16/BE2A.250530.026.F3/13894323:userdebug/dev-keys
-  ✓ guest kernel 6.12.97-pvmemu-g022730ea3c79-dirty, Google Play services present
+  ✓ guest kernel 6.12.97-pvmemu, Google Play services present
 ```
 
 This run was on a test setup; see the timings below for what we measured with `kernel: pvm`.
@@ -166,12 +166,12 @@ In our testing, with 8 vCPUs and 32 GB, across API 34 to 36:
 | Step                                                                  | Time              |
 | --------------------------------------------------------------------- | ----------------- |
 | Emulator launch to `sys.boot_completed`, AVD that has booted before   | about 17 seconds  |
-| Emulator launch to `sys.boot_completed`, brand-new AVD (first boot)   | 25–31 seconds     |
+| Emulator launch to `sys.boot_completed`, brand-new AVD (first boot)   | 32–42 seconds     |
 | Installing the same 12 MB APK                                         | 3–10 seconds      |
-| The whole example job                                                 | under two minutes |
+| The whole example job                                                 | about two minutes |
 
-First boots were 25 seconds on API 35, 28–29 on API 34 and 30–31 on API 36. The example waits up to
-300 seconds for Android to boot.
+First boots took 32 to 42 seconds and the whole job 106 to 135 seconds, across six runs on API 34
+to 36. The example waits up to 300 seconds for Android to boot.
 
 ## How it compares to redroid
 
@@ -194,7 +194,7 @@ measurably slower on the PVM kernel. Intel hosts were not measured.
 | `system-images;android-35;google_atd;x86_64`            | Boots                                              |
 | `system-images;android-36;google_apis;x86_64`           | Boots; this example installs and runs an app on it |
 | `system-images;android-36;google_apis_playstore;x86_64` | Boots; the Play Store opens to its sign-in screen  |
-| API 37.0                                                | Boots, slowly: 152 seconds first boot, 39 after    |
+| API 37.0                                                | Not supported: system services abort; the helper refuses it by default |
 | API 30, 31 and 33                                       | Do not boot (the graphics service crashes)         |
 
 Only x86_64 images are supported. `depot-android-emulator` refuses the images in the last two rows,
@@ -207,6 +207,8 @@ and any other image it has not been tested with, unless you set
 - Graphics are rendered in software (`-gpu swiftshader_indirect`). There is no hardware-accelerated
   GPU.
 - Emulator snapshots are untested. The example always cold boots (`-no-snapshot`).
+- The guest logs one module-loader abort at early boot; it is expected with the replacement kernel
+  and does not affect the boot.
 - Not tested by us: more than 4 emulator CPU cores, audio, camera, signing in to the Play Store, and
   long soak runs.
 - x86-64 only, and in limited availability (see "Before you start" above).
@@ -219,7 +221,7 @@ device matches a Google one.
 |                            | [android-redroid](../android-redroid)                                                    | [android-emulator-pvm](../android-emulator-pvm)                                            |
 | -------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | What it is                 | Android running as a Docker container on the runner's own kernel                         | The stock Android emulator with Google's official system images                            |
-| Boot time (in our testing) | About 3 seconds, after a 14-second image pull                                            | 25–31 seconds for a brand-new AVD, about 17 seconds once it has booted before               |
+| Boot time (in our testing) | About 3 seconds, after a 14-second image pull                                            | 32–42 seconds for a brand-new AVD, about 17 seconds once it has booted before               |
 | Google Play services       | No                                                                                       | Yes (with a `google_apis` or `google_apis_playstore` image)                                |
 | Opt-in                     | `kernel: android` — the default kernel with two settings changed                         | `kernel: pvm` — a different kernel that provides `/dev/kvm`                                |
 | Availability               | Limited; enabled per organization                                                        | Limited; enabled per organization                                                          |
