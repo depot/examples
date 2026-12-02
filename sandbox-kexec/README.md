@@ -158,6 +158,11 @@ command ran.
 
 ## Limits
 
+- The new kernel has to come up with the correct date, on either architecture. A sandbox whose clock
+  is earlier than the moment it was created stops accepting commands. After a jump that left the
+  clock at 1970, an arm64 sandbox was ended about 25 seconds later. The same goes for setting the
+  clock back yourself: after `date -s 2020-01-01` every later command failed and the sandbox stayed
+  `running` but unreachable until it was killed.
 - On arm64, only the default package works. With `linux-image-virtual-hwe-24.04` the load step
   failed in our one test: `kexec` reported `Cannot determine the file type` for the 7.0 kernel image.
 - Sandbox SDK only. A Depot CI job is not kept alive across a kexec: a job that ran these steps
