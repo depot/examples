@@ -143,8 +143,7 @@ A CPU-bound benchmark ran in the same time inside Android as directly on the run
 
 - No Google Play services and no Play Store. The image is built from the Android Open Source
   Project, so apps that need Google sign-in, Maps, Firebase Cloud Messaging or Play Integrity will
-  not work. The stock Android emulator, which runs Google's own images, is not available on Depot
-  yet.
+  not work. Use the [emulator example](../android-emulator-pvm) for those.
 - It is a privileged container sharing the VM's kernel, not an isolated virtual device. On Depot
   that VM is yours alone and is thrown away after the job, but inside it Android is not sandboxed
   from the rest of the job.
@@ -159,6 +158,23 @@ A CPU-bound benchmark ran in the same time inside Android as directly on the run
 - This example pins Android 13. redroid publishes other versions; we have only tested this one.
 - It needs `kernel: android`. On a runner or sandbox without it the container starts but Android
   never finishes booting.
+
+## Which one should I use?
+
+There are two ways to run Android on Depot, and they trade startup speed against how closely the
+device matches a Google one.
+
+|                            | [android-redroid](../android-redroid)                                                    | [android-emulator-pvm](../android-emulator-pvm)                                            |
+| -------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| What it is                 | Android running as a Docker container on the runner's own kernel                         | The stock Android emulator with Google's official system images                            |
+| Boot time (in our testing) | About 3 seconds, after a 14-second image pull                                            | 32–42 seconds for a brand-new AVD, 19–22 seconds once it has booted before                  |
+| Google Play services       | No                                                                                       | Yes (with a `google_apis` or `google_apis_playstore` image)                                |
+| Opt-in                     | `kernel: android` — the default kernel with two settings changed                         | `kernel: pvm` — a different kernel that provides `/dev/kvm`                                |
+| Availability               | Limited; enabled per organization                                                        | Limited; enabled per organization                                                          |
+| Architectures              | x86-64 in this example; arm64 with a different image tag and your own adb                | x86-64 only                                                                                |
+| Best when                  | You want speed and don't need Google services                                            | You need Google's images or Play services, or your pipeline already drives `emulator`      |
+
+The two are not exclusive: both can run in the same workflow as separate jobs.
 
 ## Where this runs
 
