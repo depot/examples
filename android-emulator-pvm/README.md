@@ -32,6 +32,8 @@ What's here:
   Depot CI job that runs `sdkmanager` and `avdmanager`, boots the emulator headless, installs an app
   and checks it over adb.
 - [`sandbox.ts`](sandbox.ts) — the same boot on a sandbox, with the Sandbox SDK.
+- [`scrcpy.ts`](scrcpy.ts) — the same sandbox with a private link to your machine, so you can watch
+  and control the emulator's screen with scrcpy.
 
 ## Run it in Depot CI
 
@@ -160,6 +162,39 @@ This run was on a test setup; see the timings below for what we measured with `k
 | `DEPOT_TOKEN`   | yes      | Your Depot API token.                                              |
 | `DEPOT_ORG_ID`  | no       | Organization id, for app/service tokens or multi-org user tokens.  |
 
+## Watch the screen with scrcpy
+
+[`scrcpy.ts`](scrcpy.ts) boots the emulator on a sandbox as above and adds a private WireGuard link
+to your machine, so [scrcpy](https://github.com/Genymobile/scrcpy) can show the emulator's screen
+in a window and send it your mouse and keyboard. The steps, the tools you need and the limits are
+the same as in the [redroid example](../android-redroid/README.md#watch-the-screen-with-scrcpy);
+read that first. Only the ports differ, so both can run at once:
+
+```bash
+pnpm install
+DEPOT_TOKEN=... pnpm scrcpy <your public key> <your public ip>:51821
+```
+
+Save the config it prints as `wireproxy.conf` with your private key filled in, then:
+
+```bash
+wireproxy -c wireproxy.conf
+adb connect 127.0.0.1:5557
+scrcpy -s 127.0.0.1:5557 --no-audio --force-adb-forward
+```
+
+Ctrl-C in the script's terminal kills the sandbox; left alone, it times out after 60 minutes.
+
+- `--force-adb-forward`: keep it. Without it scrcpy often failed to connect to the emulator in our
+  testing (`Server connection failed`). With it, it connected every time.
+- `--no-audio`: the emulator is started with `-no-audio`, so there is nothing to hear.
+- The script uses the `google_apis` system image. It has Google Play services but no Play Store
+  app, and adb connects without an authorization prompt. A `google_apis_playstore` image is a
+  production build: it shows an "Allow USB debugging?" prompt for your adb key, which you would
+  have to accept from inside the sandbox first. We have not run this script with that image.
+- The emulator's screen is 1080x2400, encoded in software. A screen that is not changing sends few
+  frames; that is the encoder, not a stall.
+
 ## How fast is it?
 
 In our testing, with 8 vCPUs and 32 GB, across API 34 to 36:
@@ -235,5 +270,5 @@ The two are not exclusive: both can run in the same workflow as separate jobs.
 These examples are Depot CI workflows and Sandbox SDK scripts. Depot's GitHub Actions runners do not
 have either kernel option.
 
-> This applies to `sandbox.ts` only; the CI workflow does not need the SDK. The Sandbox SDK is in
+> This applies to `sandbox.ts` and `scrcpy.ts` only; the CI workflow does not need the SDK. The Sandbox SDK is in
 > private beta. [Contact us](https://depot.dev/help) to request access for your organization.
