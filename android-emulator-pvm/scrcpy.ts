@@ -124,10 +124,13 @@ try {
      ip link set wg0 up
      setsid nohup socat TCP-LISTEN:5555,bind=${SANDBOX_ADDR},fork,reuseaddr TCP:127.0.0.1:5555 \\
        </dev/null >/var/log/socat-adb.log 2>&1 &
-     echo "$(wg pubkey < /etc/wireguard/scrcpy.key) $(curl -fsS -m 10 https://checkip.amazonaws.com)"`,
+     key=$(wg pubkey < /etc/wireguard/scrcpy.key)
+     ip=$(curl -fsS -m 10 https://checkip.amazonaws.com)
+     echo "$key $ip"`,
     {args: [viewerKey, viewerEndpoint], sudo: true},
   )
   const [sandboxKey, sandboxIp] = link.split(' ')
+  if (!sandboxKey || !sandboxIp) throw new Error('could not read the sandbox public key and address')
 
   console.log(`
 Save this as wireproxy.conf, with your private key on the PrivateKey line:

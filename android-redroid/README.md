@@ -141,6 +141,9 @@ brew install --cask android-platform-tools
 go install github.com/windtf/wireproxy/cmd/wireproxy@v1.1.3
 ```
 
+`go install` puts `wireproxy` in `$(go env GOPATH)/bin`. Add that directory to your `PATH`, or run
+it from there.
+
 **1. Make a key pair and find your public address.**
 
 ```bash
