@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Run the stock Android emulator on the PVM kernel in Depot CI and on a Depot sandbox",
   "scripts": {
-    "start": "tsx sandbox.ts"
+    "start": "tsx sandbox.ts",
+    "scrcpy": "tsx scrcpy.ts"
   },
   "dependencies": {
     "@depot/sandbox": "^0.1.0-beta.8"

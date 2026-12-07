@@ -8,5 +8,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["sandbox.ts"]
+  "include": ["sandbox.ts", "scrcpy.ts"]
 }

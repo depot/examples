@@ -23,6 +23,8 @@ What's here:
   job that starts Android, installs an app, launches it and checks it is on screen, all over adb.
 - [`sandbox.ts`](sandbox.ts) — a Sandbox SDK script that does the same boot on a sandbox and leaves
   it running for you to use.
+- [`scrcpy.ts`](scrcpy.ts) — the same sandbox with a private link to your machine, so you can watch
+  and control the screen with scrcpy.
 
 ## Run it in Depot CI
 
@@ -122,6 +124,107 @@ authentication. Drive it through `box.runCommand()`, as the script does.
 | `DEPOT_TOKEN`   | yes      | Your Depot API token.                                              |
 | `DEPOT_ORG_ID`  | no       | Organization id, for app/service tokens or multi-org user tokens.  |
 
+## Watch the screen with scrcpy
+
+[scrcpy](https://github.com/Genymobile/scrcpy) shows an Android device's screen in a window on your
+machine and sends it your mouse and keyboard, all over adb. The sandbox keeps adb on its loopback
+address, so [`scrcpy.ts`](scrcpy.ts) sets up a private WireGuard link between your machine and the
+sandbox and you run adb through that. Nothing on your machine needs root.
+
+You need `scrcpy`, `adb`, `wg` (from wireguard-tools, only to make a key) and
+[wireproxy](https://github.com/windtf/wireproxy), a WireGuard client that runs as an ordinary
+program. On macOS:
+
+```bash
+brew install scrcpy wireguard-tools
+brew install --cask android-platform-tools
+go install github.com/windtf/wireproxy/cmd/wireproxy@v1.1.3
+```
+
+`go install` puts `wireproxy` in `$(go env GOPATH)/bin`. Add that directory to your `PATH`, or run
+it from there.
+
+**1. Make a key pair and find your public address.**
+
+```bash
+umask 077
+wg genkey > viewer.key
+wg pubkey < viewer.key
+curl -s https://checkip.amazonaws.com
+```
+
+**2. Start the sandbox.** Pass your public key, and your public IPv4 address with a UDP port of
+your choice:
+
+```bash
+pnpm install
+DEPOT_TOKEN=... pnpm scrcpy <your public key> <your public ip>:51820
+```
+
+The script boots a sandbox, starts Android, brings up WireGuard in the sandbox and prints the
+config for your side. Ctrl-C kills the sandbox; left alone, it times out after 60 minutes.
+
+```
+Sandbox <sandbox id> is up.
+Android booted.
+
+Save this as wireproxy.conf, with your private key on the PrivateKey line:
+
+[Interface]
+PrivateKey = <your private key>
+Address = 10.88.0.2/32
+ListenPort = 51820
+
+[Peer]
+PublicKey = <the sandbox's public key>
+Endpoint = <the sandbox's public ip>:51820
+AllowedIPs = 10.88.0.1/32
+PersistentKeepalive = 1
+
+[TCPClientTunnel]
+BindAddress = 127.0.0.1:5556
+Target = 10.88.0.1:5555
+```
+
+**3. Bring up your side.** Save that as `wireproxy.conf`, put the contents of `viewer.key` on the
+`PrivateKey` line, and leave wireproxy running in a second terminal:
+
+```bash
+wireproxy -c wireproxy.conf
+```
+
+**4. Connect.**
+
+```bash
+adb connect 127.0.0.1:5556
+scrcpy -s 127.0.0.1:5556 --no-audio --force-adb-forward
+```
+
+Keep both flags:
+
+- `--no-audio`: in our testing scrcpy's server on the device was killed when it tried to start
+  audio capture on this image.
+- `--force-adb-forward`: scrcpy's default way of connecting (`adb reverse`) failed over this link in
+  our testing. With the flag it connected every time.
+
+Things to know:
+
+- Neither end needs an open inbound port. The link comes up because both ends send to each other at
+  the same time, which needs your router to keep the UDP port you chose. Many home routers do.
+  Carrier-grade NAT, some corporate networks and phone hotspots can rewrite the port, and the link
+  may not come up there.
+- The sandbox is given your public address when it starts. If your address changes, start again
+  from step 2.
+- Only the holder of your private key can reach adb through the link: the sandbox's WireGuard
+  interface accepts one peer, and adb is otherwise on the sandbox's loopback only. On your machine
+  the link is a local port, `127.0.0.1:5556`, that any local program can use, and adb on this image
+  has no authentication. The sandbox's own private key is generated in the sandbox and never
+  leaves it.
+- The script installs `socat` (and `wireguard-tools`, if missing) in the sandbox with `apt-get`.
+
+We ran this from one macOS machine on one network, with scrcpy 5.0.1. Other networks and
+other operating systems are untested.
+
 ## How fast is it?
 
 In our testing, on an 8-vCPU runner:
@@ -181,5 +284,5 @@ The two are not exclusive: both can run in the same workflow as separate jobs.
 This example is a Depot CI workflow and a Sandbox SDK script. Depot's GitHub Actions runners do not
 have the `kernel: android` option.
 
-> This applies to `sandbox.ts` only; the CI workflow does not need the SDK. The Sandbox SDK is in
+> This applies to `sandbox.ts` and `scrcpy.ts` only; the CI workflow does not need the SDK. The Sandbox SDK is in
 > private beta. [Contact us](https://depot.dev/help) to request access for your organization.
